@@ -927,8 +927,8 @@ fun ImportScreen(
 }
 
 /**
- * 演示用的公网课程包：与内置 NCE1 同一规范（langstu data-v1.1.0）。
- * 内置第一册不需要导入，所以示例从第二册起。
+ * 演示用的公网课程包（langstu 规范，运行时按需拉取，不随 APK 打包）。
+ * 早期版本内置第一册，现已移除；示例从第二册起。
  * 用 fastly 镜像：cdn.jsdelivr.net 与 raw.githubusercontent 在国内经常不通。
  */
 /** 与 backend/run.py 的默认端口保持一致。 */

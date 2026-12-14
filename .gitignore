@@ -6,7 +6,10 @@
 # ============================================================
 
 # ---------- 运行时数据与日志（README 约定：不入库） ----------
-data/
+# 只忽略仓库根目录的运行时数据；不要写成 data/，否则会连
+# lingua-android/.../com/lingua/app/data/ 这个 Kotlin 源码包一起吞掉。
+/data/
+!lingua-android/app/src/main/java/com/lingua/app/data/
 *.log
 .logs/
 .tmp/

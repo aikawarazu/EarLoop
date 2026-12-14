@@ -26,7 +26,6 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
@@ -52,7 +51,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.lingua.app.data.course.CourseHolder
-import com.lingua.app.data.store.AppGraph
 import com.lingua.app.data.store.mergedDaily
 import com.lingua.app.ui.NavState
 import com.lingua.app.ui.PageHeader
@@ -77,7 +75,7 @@ fun AboutScreen(nav: NavState) {
             onBack = { nav.back() }
         )
         SoftCard(Modifier.padding(horizontal = 20.dp, vertical = 5.dp)) {
-            InfoRow("课程包", "data_courses_nce1.json（原样内置，未改写）")
+            InfoRow("课程包", "${course.id}.json（用户导入，未改写）")
             InfoRow("标识", "${course.id} · schemaVersion ${course.schemaVersion}")
             InfoRow("教材", "${course.title} · ${course.subtitle} · ${course.level}")
             InfoRow("单元数", "${course.units.size} 课")
@@ -88,26 +86,11 @@ fun AboutScreen(nav: NavState) {
         SoftCard(Modifier.padding(horizontal = 20.dp, vertical = 5.dp)) {
             Text("工作方式", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(10.dp))
-            Bullet("App 不生产、不转换、不重新生成教材；只读取这份课程包。")
+            Bullet("App 不生产、不转换、不重新生成教材，也不内置任何教材；只读取用户导入的课程包。")
             Bullet("音频与 LRC 按课程包里的地址按需获取，原样缓存到应用私有目录。")
             Bullet("已缓存的课断网也能播；未缓存的课需要联网。")
             Bullet("学习记录、收藏、播单全部留在本机，播单只存来源引用。")
             Bullet("锁屏与通知栏使用系统 MediaSession / MediaMetadata，应用不自绘。")
-        }
-        Spacer(Modifier.height(10.dp))
-        SoftCard(Modifier.padding(horizontal = 20.dp, vertical = 5.dp)) {
-            Text("恢复内置课程", fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-            Text(
-                "内置课程被移除后只是隐藏，学习记录仍在。点下面按钮恢复显示。",
-                fontSize = 11.sp,
-                color = InkMuted
-            )
-            Button(onClick = {
-                val s = AppGraph.store.state.value.settings
-                if (s.hiddenBuiltIn) {
-                    AppGraph.store.setSettings(s.copy(hiddenBuiltIn = false))
-                }
-            }) { Text("恢复内置课程") }
         }
         Spacer(Modifier.height(10.dp))
         Text(

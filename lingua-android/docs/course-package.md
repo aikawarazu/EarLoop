@@ -28,7 +28,7 @@ Lingua 不定义新格式，直接采用 [langstu 课程包规范 v1](https://ra
 
 三条硬性要求：
 
-1. `id` 非空，且不能是内置课程的 `nce1`；
+1. `id` 非空；`nce1` 是历史内置课程的 id（内置教材已移除，不再随包提供）；
 2. `units` 非空数组；
 3. 每个 unit 的 `audio` 非空，且至少有 `url`。
 
@@ -46,11 +46,17 @@ Lingua 不定义新格式，直接采用 [langstu 课程包规范 v1](https://ra
 | `subtitle` | 否 | string | 副标题 |
 | `level` | 否 | string | 例如 `A1`、`B2` |
 | `source.license` | 否 | string | 版权说明，「我的 → 关于内容」里显示 |
+| `source.licenseId` | 随包必填 | string | 随 APK 打包时必须声明，且只能取白名单值，见 `app/asset-license-whitelist.json` |
+| `source.authorization` | `AUTHORIZED` 时必填 | string | 授权方、范围与凭证编号 |
 | `source.audio` | 否 | string | 音频来源说明 |
 | `groups` | 否 | array | 分册/单元分组，仅用于展示：`{"id":"p1","title":"Unit 1-24","range":[1,24]}` |
 | `units` | **是** | array | 课时列表，见下 |
 
 `specVersion`、`version`、`kind`、`tags`、`lang`、`media`、`counts`、`lessonVideoMap` 等 langstu 字段可以原样保留，Lingua 会忽略，不会改写你的文件。
+
+> 只有**随 APK 打包**的课程包（`app/src/main/assets` 下含 `units` 的 JSON）受许可证白名单约束：
+> 必须声明 `source.licenseId`，只允许公共领域或已授权内容。用户自行导入的课程包不受限制。
+> 校验命令：`python scripts/check_asset_licenses.py`，`pack-app.py` 发版时会自动执行。
 
 ### units[]
 
@@ -77,7 +83,7 @@ Lingua 不定义新格式，直接采用 [langstu 课程包规范 v1](https://ra
 
 ## 3. 媒体放哪里（三种都支持）
 
-**A. 绝对外链**——`url` / `lrc` 写完整 `https://…`。内置的新概念第一册就是这种：包只有元数据，播放时按需拉取（`nce.mleo.site`）。
+**A. 绝对外链**——`url` / `lrc` 写完整 `https://…`。早期内置的新概念第一册（已移除）就是这种：包只有元数据，播放时按需拉取。
 
 **B. 包内相对路径**——`url` 写 `media/001.mp3`，`lrc` 写 `subtitles/001.lrc`，和 `course.json` 一起打进 zip：
 
