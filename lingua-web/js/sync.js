@@ -695,7 +695,8 @@
     }).then(function (resp) {
       applyProgressDoc(resp.doc);
       var s = C.state();
-      s.sync = Object.assign({}, s.sync, { lastSync: Date.now(), pending: 0 });
+      // 学习进度与「教材同步」是两件事：记录各自的成功时间，避免课程横幅把进度上报当成教材同步成功。
+      s.sync = Object.assign({}, s.sync, { lastProgressSync: Date.now(), pending: 0 });
       C.save();
       return resp;
     });

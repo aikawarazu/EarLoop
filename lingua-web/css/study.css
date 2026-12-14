@@ -134,6 +134,9 @@ body.sub-below .cue .cue-zh { color: var(--tx2); }
 .m-blind .seg.active .seg-en { border-bottom-color: var(--a); }
 .m-blind .seg .w { cursor: default; }
 .m-blind .seg .w:hover { background: none; }
+/* 答案不在 DOM 里：练习态只渲染占位符，占位符本身要可见 */
+.m-blind .seg-en.seg-masked, .m-blind .seg.active .seg-en.seg-masked { color: var(--tx3); letter-spacing: 2px; }
+.seg-en.seg-masked { user-select: none; }
 
 /* 跟读 */
 .m-shadow .seg-zh { display: none; }
@@ -175,6 +178,11 @@ body.no-vocab .vocab-rail { display: none !important; }
   background: rgba(62,207,142,.07); border: 1px solid rgba(62,207,142,.28); border-radius: 10px;
 }
 .sync-strip .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--ok); box-shadow: 0 0 8px var(--ok); flex-shrink: 0; }
+/* 连接徽标必须反映真实状态：未检测灰、失败红，只有最近一次同步成功才亮绿灯 */
+.sync-strip .dot.idle { background: var(--tx3); box-shadow: none; }
+.sync-strip .dot.warn { background: #e06c6c; box-shadow: 0 0 8px rgba(224,108,108,.55); }
+.sync-strip .sync-state { font-weight: 600; }
+.sync-strip .sync-state.warn { color: #e06c6c; }
 .sync-status { padding: 6px 0 10px; }
 .sync-status .ok { color: var(--ok); }
 .src-foot { padding-top: 10px; text-align: right; }

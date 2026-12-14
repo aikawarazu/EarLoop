@@ -28,6 +28,14 @@
   function S() { return C.state().settings; }
   function hook() { return M.hook || {}; }
 
+  /* 练习态（盲听 / 听写）：答案必须在渲染阶段就不进入 DOM，而不是靠 CSS 变透明。
+     听写由 learn.js 通过 answersHidden 钩子并入，考试中“看答案”后才重新放行。 */
+  function answersHidden() {
+    if (M.mode === 'blind') return true;
+    var h = hook().answersHidden;
+    return !!(h && h());
+  }
+
   function hash32(s) {
     var h = 2166136261;
     for (var i = 0; i < s.length; i++) {
@@ -333,8 +341,8 @@
   /* ---------- 当前句大字幕 ---------- */
   function cueHtml(seg, si) {
     if (!seg) return '';
-    if (M.mode === 'blind') {
-      return '<span class="cue-blind">盲听中 · 先抓住声音</span>';
+    if (answersHidden()) {
+      return '<span class="cue-blind">' + (M.mode === 'blind' ? '盲听中 · 先抓住声音' : '听写中 · 原文已隐藏') + '</span>';
     }
     if (M.mode === 'zh') return '<span class="cue-zh">' + esc(seg.zh || '（无译文）') + '</span>';
     var tag = '<span class="cue-en"' + (isFinite(si) ? ' data-seg="' + si + '"' : '') + '>';
@@ -398,6 +406,11 @@
   /* ---------- 屏内重点词 ---------- */
   function renderVocab(box, unit, onSelect, focusSeg, focusText) {
     if (!box) return;
+    if (answersHidden()) {
+      box.innerHTML = '';
+      box.style.display = 'none';
+      return;
+    }
     var content = (unit && (unit.resolvedContent || unit.content)) || {};
     var focus = Number(focusSeg);
     var text = String(focusText || '').toLowerCase();
@@ -636,6 +649,7 @@
     init: init, list: listModes, get: getMode, def: def, set: setMode,
     decorate: decorate, handleWordClick: handleWordClick,
     onSegment: onSegment, clearCue: clearCue, cueHtml: cueHtml, cueChapterHtml: cueChapterHtml, renderCue: renderCue,
+    answersHidden: answersHidden,
     wordsHtml: wordsHtml, annotate: annotate,
     unitWords: unitWords,
     renderVocab: renderVocab, applyChrome: applyChrome, applyPlayback: applyPlayback,
