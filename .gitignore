@@ -48,6 +48,7 @@ dist/
 .codebuddy/
 .superpowers/
 .playwright-cli/
+.trae-html-share-packages/
 .qoder-office-pptx-locks/
 .qoder-office-xlsx-locks/
 
