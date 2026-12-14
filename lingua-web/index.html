@@ -1,0 +1,256 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="slate">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<meta name="theme-color" content="#0f1419">
+<meta name="description" content="影音精听工作台：视频 / 音频逐句字幕、盲听、句停、倍速，点词即存生词；资源与学习记录分离，可离线学习。">
+<title>Lingua · 影音精听</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/study.css">
+<link rel="stylesheet" href="css/theme-warm.css">
+<link rel="stylesheet" href="css/select-ui.css">
+<link rel="stylesheet" href="css/vel-unified.css">
+<link rel="stylesheet" href="css/source-dock.css">
+<link rel="stylesheet" href="css/vocab-ui.css">
+<script src="js/study-ui.js" defer></script>
+</head>
+<body>
+<header class="topbar">
+  <button id="nav-back" class="icon-btn" style="display:none" aria-label="返回">←</button>
+  <button id="btn-home" class="btn sm ghost top-nav" style="display:none" title="返回首页（教材库）">⌂ 首页</button>
+  <button id="btn-brand" class="brand" title="返回首页（教材库）">Lingua <small>影音精听</small></button>
+  <div class="spacer"></div>
+  <button id="btn-methods" class="btn sm ghost top-nav">方法</button>
+  <button id="btn-hub" class="btn sm ghost top-nav">台账</button>
+  <button id="btn-help" class="icon-btn" aria-label="帮助">?</button>
+  <button id="btn-settings" class="icon-btn" aria-label="设置">⚙</button>
+  <button id="btn-nav-more" class="icon-btn" aria-label="更多" title="更多（管理台）">⋯</button>
+</header>
+<div id="nav-more-panel" class="nav-more-panel">
+  <button id="btn-admin" class="btn sm ghost" title="打开资源站管理台">管理台</button>
+</div>
+
+<main>
+  <!-- 教材库 -->
+  <section id="view-library" class="view on">
+    <div class="hero-min">
+      <h1>把现成影音，变成逐句可练的课</h1>
+      <p>从资源站载入课程：逐句字幕与媒体分开存放，学习记录保存在你自己的服务器。句停、盲听、倍速、点词存生词，一次到位。</p>
+      <div class="tags"><span>视频 + 音频</span><span>逐句精听</span><span>可离线</span><span>数据自持</span></div>
+    </div>
+    <div class="import-bar">
+      <button id="btn-sync" class="btn primary">添加资源</button>
+      <button id="btn-sync-materials" class="btn">同步教材</button>
+      <span class="muted sm">课程、字幕与媒体来自资源地址；学习记录保存在你自己的服务器。</span>
+    </div>
+    <div id="sync-strip" class="sync-strip" style="display:none"></div>
+    <h3 class="sec-title">我的课程</h3>
+    <div id="lib-courses" class="course-list"></div>
+    <p class="note-foot">本应用不内置、不托管、不分发任何教材内容。通过同步服务器或资源站载入的内容版权归原作者，仅供个人学习使用。</p>
+  </section>
+
+  <!-- 单元 / 期列表 -->
+  <section id="view-units" class="view">
+    <h2 id="units-title" class="page-title"></h2>
+    <p id="units-sub" class="page-sub"></p>
+    <div class="units-toolbar">
+      <select id="units-course-sel" class="sel" data-select-ui aria-label="切换课程" title="切换课程"></select>
+      <button id="btn-sync-series" class="btn sm ghost" style="display:none">↻ 同步本系列</button>
+      <button id="btn-download-series" class="btn sm ghost">⬇ 缓存整季（离线）</button>
+      <span id="series-cache-info" class="muted sm"></span>
+    </div>
+    <div id="unit-list" class="unit-list"></div>
+  </section>
+
+  <!-- 学习页 -->
+  <section id="view-study" class="view">
+    <div class="study-head study-topbar">
+      <button id="btn-study-back" class="study-back" aria-label="返回课程目录">←</button>
+      <div class="sh-txt"><h2 id="study-title"></h2><p id="study-sub"></p><span id="study-media-meta" class="study-media-meta"></span></div>
+      <div class="sh-actions">
+        <button id="btn-study-home" class="btn sm ghost" title="返回首页（教材库）">⌂ 首页</button>
+        <button id="btn-switch-course" class="btn sm ghost" title="切换到其他课程">切换课程</button>
+        <button id="btn-catalog" class="btn sm ghost" title="本期目录">目录</button>
+        <button id="btn-fav-unit" class="btn sm ghost">☆ 收藏</button>
+        <button id="btn-prev-ep" class="btn sm ghost dock-icon" title="上一期">◀</button>
+        <button id="btn-next-ep" class="btn sm ghost dock-icon" title="下一期">▶</button>
+        <details class="top-more">
+          <summary title="字幕轨 / 媒体轨 / 加入播单 / 缓存本期">轨道 / 缓存</summary>
+          <div class="top-more-panel">
+            <button id="btn-add-unit" class="btn sm ghost">+ 播单</button>
+            <button id="btn-download-unit" class="btn sm ghost">⬇ 缓存本期</button>
+            <select id="sub-sel" class="sel" data-select-ui aria-label="字幕轨"></select>
+            <select id="track-sel" class="sel" data-select-ui aria-label="媒体轨"></select>
+          </div>
+        </details>
+      </div>
+    </div>
+
+    <div class="study-body">
+      <aside class="study-rail" aria-label="学习工具">
+        <button class="rail-btn on" data-drawer="words" data-label="语言点" title="语言点"><span class="rail-ic"><svg viewBox="0 0 24 24"><path d="M4 5h6a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H4zM20 5h-6a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h6z"/><path d="M12 7h2M12 11h2"/></svg></span><span>语言点</span></button>
+        <button class="rail-btn" data-drawer="notes" data-label="笔记" title="笔记"><span class="rail-ic"><svg viewBox="0 0 24 24"><path d="M4 20h4l11-11-4-4L4 16z"/><path d="M14 6l4 4"/></svg></span><span>笔记</span></button>
+        <button class="rail-btn" data-drawer="vocab" data-label="生词本" title="生词本"><span class="rail-ic"><svg viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5z"/><path d="M3 12l9 5 9-5M3 16l9 5 9-5"/></svg></span><span>生词本</span></button>
+        <button class="rail-btn" data-drawer="catalog" data-label="目录" title="目录"><span class="rail-ic"><svg viewBox="0 0 24 24"><path d="M8 6h12M8 12h12M8 18h12M4 6h.01M4 12h.01M4 18h.01"/></svg></span><span>目录</span></button>
+      </aside>
+      <div class="study-workspace">
+        <div class="study-split">
+          <section class="col-player" aria-label="音视频播放">
+            <div class="player-card">
+              <div id="stage" class="study-stage">
+                <video id="video" playsinline preload="metadata"></video>
+                <div id="audio-visual" class="audio-visual">
+                  <div class="av-cover" id="av-cover"></div>
+                  <div class="av-bars" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+                  <div class="av-label" id="av-label">音频模式 · 逐句精听</div>
+                </div>
+                <button id="btn-stage-big" class="stage-big" aria-label="播放 / 暂停">▶</button>
+                <div id="cue" class="cue" aria-live="polite"></div>
+                <div id="vocab-rail" class="vocab-rail"></div>
+              </div>
+              <div class="cue-card" id="cue-card" aria-live="polite"></div>
+            </div>
+            <div id="queue-bar" class="queue-bar" style="display:none"></div>
+          </section>
+          <section class="col-transcript" aria-label="滚动字幕">
+            <div class="transcript-head">
+              <div class="th-title">
+                <b>字幕</b><span id="transcript-count"></span>
+                <div class="sub-granularity" role="group" aria-label="字幕显示粒度">
+                  <button type="button" class="on" data-granularity="sentence" aria-pressed="true">逐句</button>
+                  <button type="button" data-granularity="chapter" aria-pressed="false">章节</button>
+                </div>
+              </div>
+              <div class="transcript-tabs">
+                <button class="ttab on" data-submode="both">双语</button>
+                <button class="ttab" data-submode="en">原文</button>
+                <button class="ttab" data-submode="zh">译文</button>
+                <span class="spacer"></span>
+                <span class="tt-hint" title="字幕独立滚动；悬浮单词 / 词组 / 语法查看讲解">悬浮词看讲解</span>
+              </div>
+            </div>
+            <div id="seg-list" class="seg-list"></div>
+          </section>
+        </div>
+        <div id="study-drawer" class="study-drawer" hidden></div>
+        <div id="panel" class="panel"></div>
+      </div>
+    </div>
+    <footer class="player-controls learn-control-dock">
+      <div class="learn-control-dock__progress" id="seek-wrap">
+        <div class="learn-control-dock__progress-track"></div>
+        <div class="learn-control-dock__progress-fill" id="seek-fill"></div>
+        <div class="learn-control-dock__progress-ab" id="ab-range" style="display:none"></div>
+        <div class="learn-control-dock__progress-ab-played" id="ab-range-played" style="display:none"></div>
+        <div class="learn-control-dock__progress-thumb" id="seek-thumb"></div>
+        <span class="learn-control-dock__ab-marker" id="ab-marker-a" style="display:none" aria-hidden="true">A</span>
+        <span class="learn-control-dock__ab-marker" id="ab-marker-b" style="display:none" aria-hidden="true">B</span>
+        <input id="seek" type="range" min="0" max="1000" value="0" aria-label="进度" style="position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer">
+      </div>
+      <div class="learn-control-dock__meta">
+        <div class="learn-control-dock__time"><strong id="time-cur">00:00</strong><span>/ <span id="time-dur">00:00</span></span></div>
+        <div class="learn-control-dock__meta-trailing">
+          <button type="button" id="btn-chapters" class="dock-chapter-btn" hidden title="章节列表"><span class="dock-chapter-icon" aria-hidden="true">☰</span><span id="chapter-current">章节</span><span aria-hidden="true">▾</span></button>
+          <span class="learn-control-dock__rate" id="rate-label">1.0x</span>
+        </div>
+      </div>
+      <div class="learn-control-dock__actions learn-control-dock__actions--wide">
+        <div class="learn-control-dock__group">
+          <div class="control-item"><button id="btn-pip" class="dock-control-btn btn-gray" title="小窗"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M4 6.75A2.75 2.75 0 0 1 6.75 4h10.5A2.75 2.75 0 0 1 20 6.75v10.5A2.75 2.75 0 0 1 17.25 20H6.75A2.75 2.75 0 0 1 4 17.25V6.75Zm1.5 0v10.5c0 .69.56 1.25 1.25 1.25h10.5c.69 0 1.25-.56 1.25-1.25V6.75c0-.69-.56-1.25-1.25-1.25H6.75c-.69 0-1.25.56-1.25 1.25Zm6.25 4.5h4.5a.75.75 0 0 1 .75.75v2.75a.75.75 0 0 1-.75.75h-4.5a.75.75 0 0 1-.75-.75V12a.75.75 0 0 1 .75-.75Z"/></svg></button><span class="dock-control-label">小窗</span></div>
+          <div class="control-item"><button id="btn-fullscreen" class="dock-control-btn btn-gray" title="全屏"><svg viewBox="0 0 24 24"><path fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M3.75 3.75v4.5m0-4.5h4.5m-4.5 0L9 9M3.75 20.25v-4.5m0 4.5h4.5m-4.5 0L9 15M20.25 3.75h-4.5m4.5 0v4.5m0-4.5L15 9m5.25 11.25h-4.5m4.5 0v-4.5m0 4.5L15 15"/></svg></button><span class="dock-control-label">全屏</span></div>
+          <div class="control-item"><button id="btn-submode" class="dock-control-btn btn-gray" title="字幕"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M19.5 4.5h-15a2.25 2.25 0 0 0-2.25 2.25v10.5a2.25 2.25 0 0 0 2.25 2.25h15a2.25 2.25 0 0 0 2.25-2.25V6.75A2.25 2.25 0 0 0 19.5 4.5Zm-3.75 12h-7.5a.75.75 0 0 1 0-1.5h7.5a.75.75 0 0 1 0 1.5Zm2.25-3h-12a.75.75 0 0 1 0-1.5h12a.75.75 0 0 1 0 1.5Z"/></svg></button><span class="dock-control-label">字幕</span></div>
+          <div class="control-item"><button id="btn-ab" class="dock-control-btn btn-gray" title="AB 复读"><span class="text-icon" id="ab-icon">AB</span></button><span class="dock-control-label" id="ab-label">AB</span></div>
+          <div class="control-item"><button id="btn-pause-each" class="dock-control-btn btn-gray" title="复读"><span class="text-icon">复</span></button><span class="dock-control-label">复读</span></div>
+          <div class="control-item"><button id="btn-rate" class="dock-control-btn btn-gray" title="倍速"><span class="speed-text">1.0x</span></button><span class="dock-control-label">倍速</span></div>
+          <div class="control-item"><button id="btn-blind" class="dock-control-btn btn-gray" title="盲听"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M3.53 2.47a.75.75 0 0 0-1.06 1.06l2.02 2.02A12.81 12.81 0 0 0 1.24 12a12.72 12.72 0 0 0 4.4 5.17A12.65 12.65 0 0 0 12 19c1.66 0 3.26-.31 4.73-.88l3.74 3.74a.75.75 0 1 0 1.06-1.06l-18-18Zm7.3 7.3 2.4 2.4a2.25 2.25 0 0 1-2.4-2.4Zm3.47 5.6A3.75 3.75 0 0 1 8.63 9.7l1.1 1.1a2.25 2.25 0 0 0 3.47 3.47l1.1 1.1ZM12 5c4.64 0 8.46 3.03 10.1 7a12.7 12.7 0 0 1-2.84 4.2.75.75 0 1 1-1.06-1.06A11.2 11.2 0 0 0 20.5 12c-1.45-3.23-4.65-5.5-8.5-5.5-1.31 0-2.55.26-3.68.73a.75.75 0 1 1-.58-1.38A11.3 11.3 0 0 1 12 5Z"/></svg></button><span class="dock-control-label">盲听</span></div>
+          <div class="control-item"><button id="btn-loop" class="dock-control-btn btn-gray" title="循环"><svg viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M4.755 10.059a7.5 7.5 0 0 1 12.548-3.364l1.903 1.903h-3.183a.75.75 0 0 0 0 1.5h4.992a.75.75 0 0 0 .75-.75V4.356a.75.75 0 0 0-1.5 0v3.18l-1.9-1.9A9 9 0 0 0 3.306 9.67a.75.75 0 1 0 1.45.388Zm15.408 3.352a.75.75 0 0 0-.919.53 7.5 7.5 0 0 1-12.548 3.364l-1.902-1.903h3.183a.75.75 0 0 0 0-1.5H2.984a.75.75 0 0 0-.75.75v4.992a.75.75 0 0 0 1.5 0v-3.18l1.9 1.9a9 9 0 0 0 15.059-4.035.75.75 0 0 0-.53-.918Z" clip-rule="evenodd"/></svg></button><span class="dock-control-label">循环</span></div>
+        </div>
+        <div class="learn-control-dock__divider"></div>
+        <div class="learn-control-dock__group learn-control-dock__group--center">
+          <div class="control-item"><button id="btn-prev" class="dock-control-btn btn-gray" title="上句 / 上一章"><svg viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M11.03 3.97a.75.75 0 0 1 0 1.06l-6.22 6.22H21a.75.75 0 0 1 0 1.5H4.81l6.22 6.22a.75.75 0 1 1-1.06 1.06l-7.5-7.5a.75.75 0 0 1 0-1.06l7.5-7.5a.75.75 0 0 1 1.06 0Z" clip-rule="evenodd"/></svg></button><span class="dock-control-label" id="prev-label">上句</span></div>
+          <div class="control-item control-item--play"><button id="btn-play" class="dock-control-btn btn-blue" title="播放"><svg viewBox="0 0 24 24"><path id="play-icon-path" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" stroke-width="1.5" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.347a1.125 1.125 0 0 1 0 1.972l-11.54 6.347a1.125 1.125 0 0 1-1.667-.986V5.653Z"/></svg></button><span class="dock-control-label">播放</span></div>
+          <div class="control-item"><button id="btn-next" class="dock-control-btn btn-gray" title="下句 / 下一章"><svg viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M12.97 3.97a.75.75 0 0 1 1.06 0l7.5 7.5a.75.75 0 0 1 0 1.06l-7.5 7.5a.75.75 0 1 1-1.06-1.06l6.22-6.22H3a.75.75 0 0 1 0-1.5h16.19l-6.22-6.22a.75.75 0 0 1 0-1.06Z" clip-rule="evenodd"/></svg></button><span class="dock-control-label" id="next-label">下句</span></div>
+          <div class="control-item"><button id="btn-continuous" class="dock-control-btn btn-gray" title="连播"><svg viewBox="0 0 24 24"><path fill="currentColor" fill-rule="evenodd" d="M2.25 12c0-5.385 4.365-9.75 9.75-9.75s9.75 4.365 9.75 9.75-4.365 9.75-9.75 9.75S2.25 17.385 2.25 12Zm14.024-.983a1.125 1.125 0 0 1 0 1.966l-5.603 3.113A1.125 1.125 0 0 1 9 15.113V8.887c0-.857.921-1.4 1.671-.983l5.603 3.113Z" clip-rule="evenodd"/></svg></button><span class="dock-control-label">连播</span></div>
+        </div>
+        <div class="learn-control-dock__divider"></div>
+        <div class="learn-control-dock__group learn-control-dock__group--trailing">
+          <div class="control-item"><button id="btn-words" class="dock-control-btn btn-blue" title="词"><span class="text-icon">词</span></button><span class="dock-control-label">词</span></div>
+          <div class="control-item"><button id="btn-vocab-toggle" class="dock-control-btn btn-blue" title="屏词"><span class="text-icon">词</span></button><span class="dock-control-label">屏词</span></div>
+          <div class="control-item"><button id="btn-font-inc" class="dock-control-btn btn-gray" title="字号"><span class="text-icon">T+</span></button><span class="dock-control-label">字号</span></div>
+          <div class="control-item"><button id="btn-add-seg" class="dock-control-btn btn-gray" title="缓存"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 3v12m-5-5 5 5 5-5M4 16v5h16v-5"/></svg></button><span class="dock-control-label">缓存</span></div>
+          <div class="control-item"><button id="btn-theme" class="dock-control-btn btn-gray" title="主题"><svg viewBox="0 0 24 24"><path fill="currentColor" d="M12 2.75a9.25 9.25 0 1 0 0 18.5h.54a2.96 2.96 0 0 0 2.84-3.76 2.96 2.96 0 0 1 3.6-3.69 2.95 2.95 0 0 0 3.77-2.83A9.25 9.25 0 0 0 12 2.75Zm-4.4 8.05a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6Zm3.2-4a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6Zm4.2 0a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6Zm3.1 4a1.3 1.3 0 1 1 0-2.6 1.3 1.3 0 0 1 0 2.6Z"/></svg></button><span class="dock-control-label">主题</span></div>
+          <div class="control-item"><button id="btn-level" class="dock-control-btn btn-gray" title="难度筛选"><span class="text-icon">级</span></button><span class="dock-control-label">难度</span></div>
+          <div class="control-item"><button id="btn-pdf" class="dock-control-btn btn-gray" title="PDF"><span class="text-icon">PDF</span></button><span class="dock-control-label">PDF</span></div>
+        </div>
+      </div>
+    </footer>
+  </section>
+
+  <!-- 学习方法（REA 自 VEL：Echo / Shadowing / 100LS / 深度精听） -->
+  <section id="view-methods" class="view">
+    <div class="hub-head">
+      <h2 class="page-title">四种听法</h2>
+      <p class="page-sub">都是学习页里的参数，不必先选。点开一课，边听边调。</p>
+    </div>
+    <div id="methods-panel" class="methods-panel"></div>
+  </section>
+
+  <!-- 学习台账：今日 / 生词本 / 错题集 / 全文搜索 -->
+  <section id="view-hub" class="view">
+    <div class="hub-head">
+      <h2 class="page-title">学习台账</h2>
+      <p class="page-sub">学习记录保存在你自己的服务器；无网也能记，回到局域网再同步。</p>
+    </div>
+    <div class="tabs hub-tabs" id="hub-tabs">
+      <button class="tab on" data-hub="today">今日</button>
+      <button class="tab" data-hub="plan">计划</button>
+      <button class="tab" data-hub="vocab">生词本</button>
+      <button class="tab" data-hub="mistakes">错题集</button>
+      <button class="tab" data-hub="favorites">收藏夹</button>
+      <button class="tab" data-hub="playlists">播单</button>
+      <button class="tab" data-hub="search">全文搜索</button>
+    </div>
+    <div id="hub-panel" class="hub-panel"></div>
+  </section>
+
+</main>
+
+<audio id="audio" preload="metadata"></audio>
+
+<div id="word-pop" class="pop" role="dialog" aria-modal="true" aria-label="词条详情">
+  <div class="pop-card">
+    <button id="word-pop-close" class="pop-x">×</button>
+    <div id="word-pop-body"></div>
+  </div>
+</div>
+
+<div id="modal" class="modal">
+  <div class="modal-card">
+    <div class="modal-head"><h3 id="modal-title"></h3><button id="modal-close" class="pop-x">×</button></div>
+    <div id="modal-body" class="modal-body"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast"></div>
+
+<input type="file" id="file-data" accept=".json,application/json" hidden>
+<input type="file" id="file-playlist" accept=".json,application/json" hidden>
+
+<script src="js/select-ui.js"></script>
+<script src="js/vocab-ui.js"></script>
+<script src="js/core.js"></script>
+<script src="js/plan.js"></script>
+<script src="js/player.js"></script>
+<script src="js/sync.js"></script>
+<script src="js/modes.js"></script>
+<script src="js/app.js"></script>
+<script src="js/learn.js"></script>
+<script src="js/plan-ui.js"></script>
+<script src="js/collections.js"></script>
+<script src="js/methods.js"></script>
+</body>
+</html>

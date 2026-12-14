@@ -1,0 +1,28 @@
+# 统一换行：仓库内文本用 LF，Windows 脚本检出为 CRLF
+* text=auto eol=lf
+
+*.bat text eol=crlf
+*.cmd text eol=crlf
+*.ps1 text eol=crlf
+
+# 二进制文件不参与 diff / 换行转换
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.ico binary
+*.webp binary
+*.mp3 binary
+*.m4a binary
+*.mp4 binary
+*.wav binary
+*.zip binary
+*.apk binary
+*.aab binary
+*.jar binary
+*.pdf binary
+*.woff binary
+*.woff2 binary
+
+# 第三方单文件：mDNS 发现实现，非本项目原创
+lingua-android/tools/webserve/mdns.py linguist-vendored

@@ -1,0 +1,113 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>播放底栏排版方案 v2</title>
+<style>
+  *{box-sizing:border-box}
+  body{margin:0;padding:22px;background:#12161f;color:#e5e9f2;font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+  h1{font-size:20px;margin:0 0 4px}
+  .sub{color:#8c96ab;margin-bottom:18px}
+  h3{font-size:13px;margin:0 0 8px;color:#9aa5bb;font-weight:600}
+  .panel{max-width:1120px;margin:0 auto 16px;background:#191f2b;border:1px solid #2b3446;border-radius:14px;padding:14px}
+  .bar{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);align-items:center;gap:12px;background:#0e131c;border-radius:12px;padding:10px 12px}
+  .grp{display:flex;gap:6px;align-items:flex-start;flex-wrap:nowrap;min-width:0}
+  .grp.right{justify-content:flex-end}
+  .it{width:42px;flex:0 0 42px;text-align:center;color:#aab4c8;font-size:10.5px;white-space:nowrap}
+  .ic{width:36px;height:36px;margin:0 auto 3px;border-radius:9px;background:#232c3d;border:1px solid #33405a;display:flex;align-items:center;justify-content:center;font-size:13px;color:#cfd8e8}
+  .ic.round{border-radius:50%}
+  .ic.main{width:44px;height:44px;background:#ff7a3d;border-color:#ff9b6a;color:#fff;font-size:17px;border-radius:50%}
+  .chip .ic{background:#f3e9db;border-color:#dfcfb7;color:#5b4630}
+  .options{max-width:1120px;margin:0 auto}
+  .option{background:#191f2b;border:1px solid #2b3446;border-radius:14px;padding:14px;margin-bottom:14px;cursor:pointer;transition:.15s}
+  .option:hover{border-color:#4c8dff}
+  .option.sel{border-color:#ff9b6a;box-shadow:0 0 0 2px rgba(255,155,106,.22)}
+  .option h3{color:#e5e9f2;font-size:15px}
+  .tag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;background:#2a3450;color:#9fc0ff;font-size:11px}
+  .option p{color:#8c96ab;font-size:12px;margin:6px 0 12px}
+  .picked{max-width:1120px;margin:16px auto 0;padding:10px 14px;border-radius:10px;background:#202a3c;color:#ffcaa7}
+  @media(max-width:760px){.bar{grid-template-columns:1fr;gap:8px}.grp,.grp.right{justify-content:flex-start;flex-wrap:wrap}}
+</style>
+</head>
+<body>
+<h1>播放底栏排版方案 v2</h1>
+<div class="sub">「当前」按你的第一张截图重画了；选项改为整行铺开，不再挤成三列。点卡片高亮，把 A / B / C 告诉我。</div>
+
+<div class="compare">
+  <div class="panel">
+    <h3>当前（按截图 1 重画）</h3>
+    <div class="bar">
+      <div class="grp">
+        <div class="it"><div class="ic">双</div>双</div>
+        <div class="it"><div class="ic">停</div>停</div>
+        <div class="it"><div class="ic">1×</div>1×</div>
+      </div>
+      <div class="grp">
+        <div class="it"><div class="ic">⏮</div>上句</div>
+        <div class="it"><div class="ic main">▶</div>播放</div>
+        <div class="it"><div class="ic">⏭</div>下句</div>
+      </div>
+      <div class="grp right chip">
+        <div class="it"><div class="ic">双</div>双</div><div class="it"><div class="ic">原</div>原</div><div class="it"><div class="ic">译</div>译</div><div class="it"><div class="ic">空</div>空</div><div class="it"><div class="ic">盲</div>盲</div><div class="it"><div class="ic">跟</div>跟</div><div class="it"><div class="ic">写</div>写</div><div class="it"><div class="ic">读</div>读</div><div class="it"><div class="ic">记</div>记</div><div class="it"><div class="ic">猜</div>猜</div>
+      </div>
+    </div>
+  </div>
+  <div class="panel">
+    <h3>源站参考（按截图 2 重画）</h3>
+    <div class="bar">
+      <div class="grp">
+        <div class="it"><div class="ic round">⤢</div>小窗</div><div class="it"><div class="ic round">⛶</div>全屏</div><div class="it"><div class="ic round">译</div>翻译</div><div class="it"><div class="ic round">AB</div>AB</div><div class="it"><div class="ic round">1.0x</div>倍速</div><div class="it"><div class="ic round">♪</div>音频</div><div class="it"><div class="ic round">静</div>静音</div>
+      </div>
+      <div class="grp">
+        <div class="it"><div class="ic round">⏮</div>上句</div><div class="it"><div class="ic main">▶</div>播放</div><div class="it"><div class="ic round">⏭</div>下句</div>
+      </div>
+      <div class="grp right">
+        <div class="it"><div class="ic round" style="background:#ff7a3d;border-color:#ff9b6a;color:#fff">词</div>词</div><div class="it"><div class="ic round">词</div>词</div><div class="it"><div class="ic round">T+</div>字号</div><div class="it"><div class="ic round">↓</div>下载</div><div class="it"><div class="ic round">背</div>背景</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="options">
+  <div class="option" data-choice="A" onclick="pick(this)">
+    <h3>A · 完全复刻源站 <span class="tag">推荐</span></h3>
+    <p>按截图 2 的按钮集合和顺序：小窗/全屏/翻译/AB/1.0x/音频/静音 ｜ 上句/播放/下句 ｜ 词/词/字号/下载/背景。现有但源站没有的模式按钮（原/译/空/盲/跟/写/读/记/猜）收进「更多」。</p>
+    <div class="bar">
+      <div class="grp"><div class="it"><div class="ic round">⤢</div>小窗</div><div class="it"><div class="ic round">⛶</div>全屏</div><div class="it"><div class="ic round">译</div>翻译</div><div class="it"><div class="ic round">AB</div>AB</div><div class="it"><div class="ic round">1.0x</div>倍速</div><div class="it"><div class="ic round">♪</div>音频</div><div class="it"><div class="ic round">静</div>静音</div></div>
+      <div class="grp"><div class="it"><div class="ic round">⏮</div>上句</div><div class="it"><div class="ic main">▶</div>播放</div><div class="it"><div class="ic round">⏭</div>下句</div></div>
+      <div class="grp right"><div class="it"><div class="ic round">词</div>词</div><div class="it"><div class="ic round">词</div>词</div><div class="it"><div class="ic round">T+</div>字号</div><div class="it"><div class="ic round">↓</div>下载</div><div class="it"><div class="ic round">背</div>背景</div></div>
+    </div>
+  </div>
+
+  <div class="option" data-choice="B" onclick="pick(this)">
+    <h3>B · 源站样式，保留现有按钮</h3>
+    <p>不改功能集合，只把现在的文字按钮改成源站那种「圆形小图标 + 下方说明」：双/停/1× ｜ 上句/播放/下句 ｜ 双/原/译/空/盲/跟/写/读/记/猜。中央播放键加大并橙色强调。</p>
+    <div class="bar">
+      <div class="grp"><div class="it"><div class="ic round">双</div>字幕</div><div class="it"><div class="ic round">停</div>句停</div><div class="it"><div class="ic round">1×</div>倍速</div></div>
+      <div class="grp"><div class="it"><div class="ic round">⏮</div>上句</div><div class="it"><div class="ic main">▶</div>播放</div><div class="it"><div class="ic round">⏭</div>下句</div></div>
+      <div class="grp right"><div class="it"><div class="ic round">双</div>双</div><div class="it"><div class="ic round">原</div>原</div><div class="it"><div class="ic round">译</div>译</div><div class="it"><div class="ic round">空</div>空</div><div class="it"><div class="ic round">盲</div>盲</div><div class="it"><div class="ic round">跟</div>跟</div><div class="it"><div class="ic round">写</div>写</div><div class="it"><div class="ic round">读</div>读</div><div class="it"><div class="ic round">记</div>记</div><div class="it"><div class="ic round">猜</div>猜</div></div>
+    </div>
+  </div>
+
+  <div class="option" data-choice="C" onclick="pick(this)">
+    <h3>C · 混合：核心按源站，其余进更多</h3>
+    <p>核心区按源站：逐句/循环/查词/1.0x ｜ 上句/播放/下句 ｜ 连播/词/字号/更多。模式按钮、听写、跟读、笔记等收进「更多」抽屉，功能不丢。</p>
+    <div class="bar">
+      <div class="grp"><div class="it"><div class="ic round">句</div>逐句</div><div class="it"><div class="ic round">↻</div>循环</div><div class="it"><div class="ic round">词</div>查词</div><div class="it"><div class="ic round">1.0x</div>倍速</div></div>
+      <div class="grp"><div class="it"><div class="ic round">⏮</div>上句</div><div class="it"><div class="ic main">▶</div>播放</div><div class="it"><div class="ic round">⏭</div>下句</div></div>
+      <div class="grp right"><div class="it"><div class="ic round">连</div>连播</div><div class="it"><div class="ic round">词</div>词</div><div class="it"><div class="ic round">T+</div>字号</div><div class="it"><div class="ic round">…</div>更多</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="picked" id="picked">还没选。</div>
+<script>
+function pick(el){
+  document.querySelectorAll('.option').forEach(function(o){o.classList.remove('sel')});
+  el.classList.add('sel');
+  document.getElementById('picked').textContent='已选：'+el.dataset.choice+' · '+el.querySelector('h3').childNodes[0].textContent.trim();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,122 @@
+# Lingua · 英语精听学习
+
+本地优先的英语精听工具：Android 客户端听课程、网页端做练习、局域网资源站存课程与学习进度。
+三端都不依赖公网账号，数据归自己。
+
+## 目录
+
+| 目录 | 作用 | 技术栈 |
+|---|---|---|
+| `lingua-android/` | Android 客户端：导入课程、播放、逐句字幕、精听、计划、进度统计 | Kotlin + Compose + Media3 |
+| `lingua-web/` | 网页端：课程库、听写、跟读、错题、生词 | 原生 JS，无构建步骤 |
+| `backend/` | 局域网资源站：课程包分发、版本更新、运行日志、学习进度合并 | Python 3 标准库 HTTP 服务 |
+| `lingua-sync/` | 早期同步服务；`server.py`（8788）已停用，`sync_api.py` 仅作历史数据层参考 | Python 3 |
+| `lrc-studio/` | 字幕（LRC）制作与校对工具 | Python + Web |
+| `scripts/` | 环境初始化与清理脚本 | PowerShell |
+| `data/` | 课程包、音频、缓存、日志（运行时数据，不入库） | — |
+| `docs/` | 设计与实施文档 | — |
+| `英语学习App项目-交接包/` | 外部研究素材（竞品逆向分析、UI 参考），不参与构建，不入库 | — |
+| `.toolchain/` | 本地 JDK / Gradle / Android SDK，离线构建用（不入库） | — |
+
+## 快速开始（克隆后）
+
+仓库里没有任何二进制依赖、模型权重和课程媒体，克隆后先跑一次初始化：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\init-env.ps1
+```
+
+| 依赖 | 用途 | 是否必需 |
+|---|---|---|
+| Python 3.10+（3.12 已验证） | Hub / Studio / 工具脚本 | 必需 |
+| ffmpeg（在 PATH；ffprobe 仅样例脚本用） | 音频转码、精确 seek、ASR | 必需 |
+| JDK 17 + Android SDK 34 | 仅构建 APK | 构建 Android 时需要 |
+| pywebview | 仅 Studio 桌面窗口 | 可选 |
+| FunASR 或 faster-whisper | 字幕转写 | 可选 |
+
+脚本会检查 Python / ffmpeg / JDK / Android SDK，创建运行时目录，并从
+`lrc-studio/ai_config.example.json` 生成 `ai_config.json`（API Key 留空，需在 Studio 界面里填）。
+缺失项想自动安装（走 winget）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\init-env.ps1 -Install
+# 可选：桌面窗口 pywebview、语音转写 FunASR（约 2GB）
+powershell -ExecutionPolicy Bypass -File scripts\init-env.ps1 -WithDesktop -WithAsr
+```
+
+启动全部服务，然后打开 http://langsync.local:31366/web/ ：
+
+```bat
+start-all.bat
+```
+
+清理可再生成的产物（交互式，默认只动安全项，不碰 `data/`）：
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts\clean.ps1
+```
+
+### 不入库的内容
+
+`data/`、`.toolchain/`、构建产物、`lrc-studio/output|_work`、`lingua-web/.verify`、
+`英语学习App项目-交接包/`，以及含密钥的 `lrc-studio/ai_config.json`，都在 `.gitignore` 里。
+完整清单见 [.gitignore](.gitignore)。
+
+## 构建 Android
+
+需要 JDK 17 和 Android SDK（`platforms;android-34`、`build-tools;34.0.0`）。
+`.gitignore` 不提交 `local.properties`，由 `scripts\init-env.ps1` 根据 `ANDROID_HOME` 生成。
+
+```powershell
+cd lingua-android
+.\gradlew.bat :app:assembleDebug
+```
+
+首次构建会用 wrapper 下载 Gradle 8.9（约 130MB）。产物：
+`lingua-android/app/build/outputs/apk/debug/app-debug.apk`。
+
+如果本机已有离线工具链（`.toolchain/`），也可以完全离线构建：
+
+```powershell
+cd lingua-android
+$env:JAVA_HOME='C:\Program Files\Java\jdk-17'
+..\.toolchain\gradle\gradle-8.9\bin\gradle.bat :app:assembleDebug
+```
+
+## 运行后端
+
+```bash
+python backend/run.py --port 31366
+```
+
+Hub 与 Studio 的 HTTP 壳都只用 Python 标准库，不需要 `pip install`；只有 Studio 桌面窗口
+（`lrc-studio/app.py`）需要 pywebview。
+
+Windows 也可以直接运行 `lingua-android/startSync.bat`，它会拉起同一个 Hub。
+
+- 默认监听 `31366`，课程目录为 `data/courses/`；打开根地址默认进入学习页 `/web/`，顶栏「管理台」或 `/ui` 进入 `/admin/`，字幕台 `/studio/`
+- 接口：`/api/v1/sync`（课程清单与更新）、`/api/v1/progress`（学习进度合并）、`/api/v1/logs`（运行日志）
+- 旧入口已收敛：`tools/webserve/serve.py` 只翻译参数并启动 Hub，`lingua-sync/server.py`（8788）已停用
+- 旧根级静态 URL 改为 `/legacy/<序号>/<文件>`；`/ui` 重定向到 `/admin/`
+- 鉴权：静态 Token，单用户场景
+
+## 学习进度怎么同步
+
+服务端 `data/progress.json` 是唯一的合并权威，手机和网页各自只上传「本机贡献」：
+
+| 数据 | 合并规则 |
+|---|---|
+| 每日时长 `days[日期][设备]` | 按设备分片，重复上报取最大；展示时求和 |
+| 完成记录 `units[...]` | 并集，完成时间取较早 |
+| 播放位置 `seg` / `posMs` | 按时间取最新 |
+| 收藏 / 播单 | 逐条 LWW，删除写墓碑 `deletedAt` |
+| 学习计划 | 参数按 `updatedAt` 取新，`done` 永远并集 |
+
+删除课程只清理「引用」，不动 `completed` / `plan.done`：资源可以删，学过的事实不丢。
+重新导入同一个 `courseId` 的课程包，历史记录自动恢复。
+
+## 文档
+
+- `docs/资源中心-设计与实施计划.md`
+- `backend/README.md`
+- `lingua-android/README.md`（源码结构说明）

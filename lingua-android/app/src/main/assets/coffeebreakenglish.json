@@ -1,0 +1,1388 @@
+{
+  "schemaVersion": 1,
+  "specVersion": "1.0",
+  "version": "1.0.0",
+  "id": "cbe",
+  "kind": "series",
+  "title": "Coffee Break English",
+  "subtitle": "Learn English with Coffee Break English",
+  "lang": {
+    "from": "en",
+    "to": "zh"
+  },
+  "level": "A2-B2",
+  "tags": [
+    "英语",
+    "播客",
+    "Coffee Break English"
+  ],
+  "source": {
+    "text": "iTunes Podcast API / Coffee Break Languages",
+    "audio": "sphinx.acast.com（官方播客音频外链，不自托管）",
+    "notes": "元数据来自 Apple iTunes Podcast API；音频按官方播客外链引用，资源包不含音频本体。官方播客没有字幕轨（iTunes closedCaptioning=none），因此 units[].audio[].lrc 为空：本包只能整课泛听、按课切换、整课/列表循环，不支持逐句字幕、按句切曲、单句循环。若已有对齐好的 SRT/VTT/LRC，用 lrc 子命令加入后重新 zip；自备音频放进 media/ 再用 --offline 重建可完全离线。",
+    "license": "音频版权归 Coffee Break Languages / Radio Lingua Ltd，仅供个人学习；资源包不自托管、不再分发音频本体",
+    "homepage": "https://coffeebreaklanguages.com/"
+  },
+  "groups": [
+    {
+      "id": "all",
+      "title": "全部剧集",
+      "range": [
+        1,
+        50
+      ]
+    }
+  ],
+  "units": [
+    {
+      "id": "cbe001",
+      "index": 1,
+      "title": "CBE 4.05 | The Outback | Language focus: negative adjective prefixes",
+      "lessons": [
+        1
+      ],
+      "lessonLabel": "2022-12-13 · 19:54",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/636a7c14480e140012cfb84f/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe001.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe002",
+      "index": 2,
+      "title": "CBE 4.05 | Extra | City or countryside?",
+      "lessons": [
+        2
+      ],
+      "lessonLabel": "2022-12-16 · 4:52",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/636a7d4f703d6c0011c5b8da/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe002.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe003",
+      "index": 3,
+      "title": "CBE 4.06 | The Crop Over Festival | Language focus: the first conditional",
+      "lessons": [
+        3
+      ],
+      "lessonLabel": "2023-01-03 · 19:16",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/63a1bbf2feba7d001166f2f5/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe003.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe004",
+      "index": 4,
+      "title": "CBE 4.06 | Extra | Weekend conditionals",
+      "lessons": [
+        4
+      ],
+      "lessonLabel": "2023-01-06 · 4:16",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/63b6d09bd490b60011134e71/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe004.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe005",
+      "index": 5,
+      "title": "CBE 4.07 | King Henry VIII | Language focus: relative pronouns",
+      "lessons": [
+        5
+      ],
+      "lessonLabel": "2023-01-10 · 25:15",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/63b6e013cddc410011aca1f8/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe005.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe006",
+      "index": 6,
+      "title": "CBE 4.07 | Extra | Kings and queens",
+      "lessons": [
+        6
+      ],
+      "lessonLabel": "2023-01-13 · 5:04",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/63b6e0d024f1f90012e5fafa/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe006.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe007",
+      "index": 7,
+      "title": "CBE 4.08 | The Founding Fathers | Language focus: the past perfect and past simple tenses",
+      "lessons": [
+        7
+      ],
+      "lessonLabel": "2023-01-17 · 20:53",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/63bd309f7ae74e0010b347e3/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe007.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe008",
+      "index": 8,
+      "title": "CBE 4.08 | Extra | Airport Adventures",
+      "lessons": [
+        8
+      ],
+      "lessonLabel": "2023-01-20 · 5:24",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/63bd3328ff92d900109399a8/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe008.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe009",
+      "index": 9,
+      "title": "CBE 4.09 | New Zealand’s landscapes | Language focus: extreme adjectives",
+      "lessons": [
+        9
+      ],
+      "lessonLabel": "2023-01-24 · 17:40",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/63c66305f0c1a600105096da/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe009.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe010",
+      "index": 10,
+      "title": "CBE 4.09 | Extra | Have you seen the Lord of the Rings?",
+      "lessons": [
+        10
+      ],
+      "lessonLabel": "2023-01-27 · 4:23",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/63c66401636a9500100674d3/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe010.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe011",
+      "index": 11,
+      "title": "CBE 4.10 | Niagara Falls | Language focus: phrasal verbs with ‘go’",
+      "lessons": [
+        11
+      ],
+      "lessonLabel": "2023-01-31 · 20:24",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/63cfad65170e4b0012364478/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe011.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe012",
+      "index": 12,
+      "title": "CBE 4.10 | Extra | A waterfall coincidence",
+      "lessons": [
+        12
+      ],
+      "lessonLabel": "2023-02-03 · 4:33",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/63cfadd688b9ed0010fc49c1/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe012.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe013",
+      "index": 13,
+      "title": "Introducing the Coffee Break English Show",
+      "lessons": [
+        13
+      ],
+      "lessonLabel": "2023-10-10 · 1:27",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/652560e0305ba8001298cede/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe013.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe014",
+      "index": 14,
+      "title": "When to use 'do' and 'make' | The Coffee Break English Show 1.01",
+      "lessons": [
+        14
+      ],
+      "lessonLabel": "2023-10-20 · 8:35",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/65267afc2646e80012413370/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe014.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe015",
+      "index": 15,
+      "title": "‘I work' or 'I am working'? - The present simple and present continuous | The Coffee Break English Show 1.02",
+      "lessons": [
+        15
+      ],
+      "lessonLabel": "2023-10-27 · 10:22",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/65267b55d5cc040012017a47/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe015.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe016",
+      "index": 16,
+      "title": "‘Travel', 'trip' and 'journey' - What's the difference? | The Coffee Break English Show 1.03",
+      "lessons": [
+        16
+      ],
+      "lessonLabel": "2023-11-03 · 9:56",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/65267bf51a58c900121cba23/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe016.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe017",
+      "index": 17,
+      "title": "How to pronounce 'eat' and 'it' | The Coffee Break English Show 1.04",
+      "lessons": [
+        17
+      ],
+      "lessonLabel": "2023-11-10 · 10:50",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/65267c202646e8001241abb5/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe017.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe018",
+      "index": 18,
+      "title": "‘Like' and 'as' - What's the difference? | The Coffee Break English Show 1.05",
+      "lessons": [
+        18
+      ],
+      "lessonLabel": "2023-11-17 · 12:04",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/65267c5ecf8c4b0012b3e40e/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe018.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe019",
+      "index": 19,
+      "title": "When to say 'is it?' at the end of a phrase - Question tags | The Coffee Break English Show 1.06",
+      "lessons": [
+        19
+      ],
+      "lessonLabel": "2023-11-24 · 9:49",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/6560c540a0ec7100126e1395/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe019.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe020",
+      "index": 20,
+      "title": "‘In', 'on', or 'at'? - Choosing prepositions | The Coffee Break English Show 1.07",
+      "lessons": [
+        20
+      ],
+      "lessonLabel": "2023-12-01 · 15:09",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/6568b6049bd5d3001318e5aa/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe020.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe021",
+      "index": 21,
+      "title": "‘A' or 'the'? - How to use articles | The Coffee Break English Show 1.08",
+      "lessons": [
+        21
+      ],
+      "lessonLabel": "2023-12-08 · 13:15",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/6570a03ae8850f0011aaa373/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe021.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe022",
+      "index": 22,
+      "title": "How to pronounce 'Tuesday' and 'Thursday' | The Coffee Break English Show 1.09",
+      "lessons": [
+        22
+      ],
+      "lessonLabel": "2023-12-15 · 10:27",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/65783943b83dd0001220db6d/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe022.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe023",
+      "index": 23,
+      "title": "‘How much' or 'how many'? | The Coffee Break English Show 1.10",
+      "lessons": [
+        23
+      ],
+      "lessonLabel": "2023-12-22 · 12:48",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/65783a19cd374a0012b9be4c/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe023.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe024",
+      "index": 24,
+      "title": "Festive Bonus Episode | 6 examples of phrasal verbs to celebrate the holidays",
+      "lessons": [
+        24
+      ],
+      "lessonLabel": "2024-12-18 · 16:09",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/6762b52f8a7fea7b9086542b/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe024.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe025",
+      "index": 25,
+      "title": "Making comparisons - How to use 'much' and 'a bit' | The Coffee Break English Show 2.01",
+      "lessons": [
+        25
+      ],
+      "lessonLabel": "2025-05-06 · 13:38",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/6813582bf3c711a5d0558e6b/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe025.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe026",
+      "index": 26,
+      "title": "'Must' and 'have to' - 4 simple rules | The Coffee Break English Show 2.02",
+      "lessons": [
+        26
+      ],
+      "lessonLabel": "2025-05-13 · 12:12",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/681b3aa18b1f3232bcb43667/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe026.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe027",
+      "index": 27,
+      "title": "Future forms in English - Talking about future plans | The Coffee Break English Show 2.03",
+      "lessons": [
+        27
+      ],
+      "lessonLabel": "2025-05-20 · 13:05",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/68247baa0dd8f99ce2155a98/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe027.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe028",
+      "index": 28,
+      "title": "How to pronounce TH Sounds in English | The Coffee Break English Show 2.04",
+      "lessons": [
+        28
+      ],
+      "lessonLabel": "2025-05-27 · 11:56",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/682d926b9a7e8b0aacd1cb3e/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe028.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe029",
+      "index": 29,
+      "title": "Too much or too many: What’s the difference? | The Coffee Break English Show 2.05",
+      "lessons": [
+        29
+      ],
+      "lessonLabel": "2025-06-03 · 11:52",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/6836cee82780b226c78caca5/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe029.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe030",
+      "index": 30,
+      "title": "The present perfect tense - How to talk about experiences | The Coffee Break English Show 2.06",
+      "lessons": [
+        30
+      ],
+      "lessonLabel": "2025-06-10 · 10:08",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/684001e7f711091cf4497da4/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe030.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe031",
+      "index": 31,
+      "title": "How to use 'yet', 'just' and 'already' in English | The Coffee Break English Show 2.07",
+      "lessons": [
+        31
+      ],
+      "lessonLabel": "2025-06-17 · 9:28",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/68493dd8bb8239057443f1ce/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe031.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe032",
+      "index": 32,
+      "title": "'So', 'too', 'either' and 'neither' - Key phrases for natural English | The Coffee Break English Show 2.08",
+      "lessons": [
+        32
+      ],
+      "lessonLabel": "2025-06-24 · 12:27",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/685275960bed216db72d66a4/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe032.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe033",
+      "index": 33,
+      "title": "English word stress explained - 'PREsent' or 'preSENT' | The Coffee Break English Show 2.09",
+      "lessons": [
+        33
+      ],
+      "lessonLabel": "2025-07-01 · 15:22",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/685bb2a87cd58072a553dbf8/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe033.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe034",
+      "index": 34,
+      "title": "How to use 'get' in English | The Coffee Break English Show 2.10",
+      "lessons": [
+        34
+      ],
+      "lessonLabel": "2025-07-08 · 10:06",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/6864ebea2afa19dc3dff388f/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe034.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe035",
+      "index": 35,
+      "title": "Nick teaches you 10 essential phrasal verbs for shopping in English, from \"look for\" and \"try on\" to \"rip off\" and \"pick out\"",
+      "lessons": [
+        35
+      ],
+      "lessonLabel": "2026-04-13 · 11:23",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/69d4cfc3f57702d2d939d371/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe035.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe036",
+      "index": 36,
+      "title": "Read faster in English: 4 reading skills you already have",
+      "lessons": [
+        36
+      ],
+      "lessonLabel": "2026-04-27 · 9:16",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/69ea46436e5b90839a772ea7/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe036.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe037",
+      "index": 37,
+      "title": "All 9 English modal verbs explained in under 5 minutes",
+      "lessons": [
+        37
+      ],
+      "lessonLabel": "2026-05-11 · 9:06",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/69fa17ab2a1dd3f1a82d6700/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe037.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe038",
+      "index": 38,
+      "title": "3 listening strategies to understand spoken English",
+      "lessons": [
+        38
+      ],
+      "lessonLabel": "2026-05-25 · 9:06",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/6a030b1992e9663a6fe898d0/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe038.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe039",
+      "index": 39,
+      "title": "How to sound more professional in English at work",
+      "lessons": [
+        39
+      ],
+      "lessonLabel": "2026-06-08 · 9:31",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/6a030b2637a1e7308deeb907/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe039.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe040",
+      "index": 40,
+      "title": "What to say in English when you forget a word",
+      "lessons": [
+        40
+      ],
+      "lessonLabel": "2026-06-22 · 6:32",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/6a3135f20c9e914f70800d76/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe040.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe041",
+      "index": 41,
+      "title": "7 natural English phrases that make you sound more fluent",
+      "lessons": [
+        41
+      ],
+      "lessonLabel": "2026-07-06 · 11:18",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/6a4641dbbe51d57f76499fe0/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe041.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe042",
+      "index": 42,
+      "title": "Stop saying 'I think' so much: 3 ways to sound more confident",
+      "lessons": [
+        42
+      ],
+      "lessonLabel": "2026-07-20 · 6:24",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/6a58fb0862e50b14bd39c35c/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe042.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe043",
+      "index": 43,
+      "title": "How to sound more natural: describing experiences instead of using 'nice' or 'good'",
+      "lessons": [
+        43
+      ],
+      "lessonLabel": "2026-08-03 · 6:41",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/6a6b2be7efbf118697023850/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe043.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe044",
+      "index": 44,
+      "title": "12 natural English reactions for everyday conversation",
+      "lessons": [
+        44
+      ],
+      "lessonLabel": "2026-08-17 · 10:41",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/6a7c5cd991cf66ecf88b0dbf/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe044.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe045",
+      "index": 45,
+      "title": "8 phrases to buy yourself thinking time in English",
+      "lessons": [
+        45
+      ],
+      "lessonLabel": "2026-08-31 · 8:36",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/6a90339dd8ffec4c414239ec/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe045.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe046",
+      "index": 46,
+      "title": "6 natural alternatives to 'I want' in English",
+      "lessons": [
+        46
+      ],
+      "lessonLabel": "2026-09-14 · 9:20",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/6aa2a6c8c939da2795468c6d/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe046.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe047",
+      "index": 47,
+      "title": "When to use 'I want' in English and when it's too direct",
+      "lessons": [
+        47
+      ],
+      "lessonLabel": "2026-09-28 · 9:12",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/6ab4f5a059a98735e138a78c/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe047.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe048",
+      "index": 48,
+      "title": "5 English adjectives that don't mean what you think: a false friends quiz",
+      "lessons": [
+        48
+      ],
+      "lessonLabel": "2026-10-12 · 7:15",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/6ac766d368b7ce6ffb31b66d/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe048.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe049",
+      "index": 49,
+      "title": "5 more English adjectives that don't mean what you think: a false friends quiz",
+      "lessons": [
+        49
+      ],
+      "lessonLabel": "2026-10-26 · 8:18",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/6ad9d64f0a858cda446e07bf/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe049.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    },
+    {
+      "id": "cbe050",
+      "index": 50,
+      "title": "6 alternatives to 'very' for more expressive English",
+      "lessons": [
+        50
+      ],
+      "lessonLabel": "2026-11-09 · 7:44",
+      "audio": [
+        {
+          "variant": "main",
+          "label": "原声",
+          "url": "https://sphinx.acast.com/p/acast/s/coffeebreakenglish/e/6af19af0e7c6d309d110791a/media.mp3",
+          "lrc": ""
+        }
+      ],
+      "contentRef": "content/cbe050.json",
+      "counts": {
+        "w": 0,
+        "ph": 0,
+        "g": 0,
+        "p": 0,
+        "ex": 0,
+        "q": 0,
+        "qz": 0
+      }
+    }
+  ]
+}

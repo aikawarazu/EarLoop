@@ -1,0 +1,422 @@
+{
+  "_doc": [
+    "Android PlanEngine.kt 与网页端 lingua-web/js/plan.js 共用的对齐夹具。",
+    "期望值全部按算法手工推导，不允许用某一端的实现跑出来回填。",
+    "plan 字段与 Store.kt 的 Plan 一一对应：units 是 'cid|uid' 快照，removed 是移出的 'cid|uid'（仍留在 units 里占位），",
+    "skipped 是 'cid|uid|stage' -> {at, on}，on=false 表示撤销跳过（key 必须保留，供同步传播撤销）。",
+    "时区：skipped[key].at 是毫秒时间戳，引擎按本机时区判断它落在哪一天。为了让夹具与机器时区无关，",
+    "条目里可以写 atDate:'yyyy-MM-dd'，两端测试都把它换算成「该日本地正午」的毫秒数再喂给引擎；没写 atDate 时直接用 at。",
+    "expect.build / expect.stats 必测；expect.today 与 expect.upcoming（{from,count,days}）可选。"
+  ],
+  "cases": [
+    {
+      "name": "basic-two-units-one-interval",
+      "note": "dailyNew=1、intervals=[1]：u1 首学 12-01、复习 12-02；u2 首学 12-02、复习 12-03。12-02 当天首学排前、复习排后（按 stage 稳定排序）。",
+      "plan": {
+        "startDate": "2026-12-01",
+        "dailyNew": 1,
+        "intervals": [1],
+        "maxDaily": 12,
+        "units": ["a|u1", "a|u2"],
+        "done": {},
+        "removed": [],
+        "skipped": {},
+        "todayDate": "",
+        "todayTaskKeys": []
+      },
+      "today": "2026-12-01",
+      "expect": {
+        "build": [
+          { "date": "2026-12-01", "tasks": [ { "date": "2026-12-01", "cid": "a", "uid": "u1", "stage": 0 } ] },
+          { "date": "2026-12-02", "tasks": [
+            { "date": "2026-12-02", "cid": "a", "uid": "u2", "stage": 0 },
+            { "date": "2026-12-02", "cid": "a", "uid": "u1", "stage": 1 }
+          ] },
+          { "date": "2026-12-03", "tasks": [ { "date": "2026-12-03", "cid": "a", "uid": "u2", "stage": 1 } ] }
+        ],
+        "stats": {
+          "totalUnits": 2,
+          "totalTasks": 4,
+          "doneTasks": 0,
+          "learnDays": 2,
+          "startDate": "2026-12-01",
+          "endDate": "2026-12-03",
+          "todayTasks": [ { "date": "2026-12-01", "cid": "a", "uid": "u1", "stage": 0 } ],
+          "overdue": [],
+          "deferred": []
+        },
+        "today": [ { "date": "2026-12-01", "cid": "a", "uid": "u1", "stage": 0 } ],
+        "upcoming": {
+          "from": "2026-12-01",
+          "count": 5,
+          "days": [
+            { "date": "2026-12-01", "tasks": [ { "date": "2026-12-01", "cid": "a", "uid": "u1", "stage": 0 } ] },
+            { "date": "2026-12-02", "tasks": [
+              { "date": "2026-12-02", "cid": "a", "uid": "u2", "stage": 0 },
+              { "date": "2026-12-02", "cid": "a", "uid": "u1", "stage": 1 }
+            ] },
+            { "date": "2026-12-03", "tasks": [ { "date": "2026-12-03", "cid": "a", "uid": "u2", "stage": 1 } ] },
+            { "date": "2026-12-04", "tasks": [] },
+            { "date": "2026-12-05", "tasks": [] }
+          ]
+        }
+      }
+    },
+    {
+      "name": "overflow-defers-reviews-never-new-lessons",
+      "note": "dailyNew=2、maxDaily=3。12-02 有 2 条首学 + 2 条复习 = 4 条，超出 1 条：只把 u2 的复习顺延到 12-03（日期改成 12-03），首学 u3/u4 仍在 12-02。stats 里逾期(2) + 今日(3) 合并后 5 条，maxDaily=3 → 今日 3 条、deferred 2 条。",
+      "plan": {
+        "startDate": "2026-12-01",
+        "dailyNew": 2,
+        "intervals": [1],
+        "maxDaily": 3,
+        "units": ["a|u1", "a|u2", "a|u3", "a|u4"],
+        "done": {},
+        "removed": [],
+        "skipped": {},
+        "todayDate": "",
+        "todayTaskKeys": []
+      },
+      "today": "2026-12-02",
+      "expect": {
+        "build": [
+          { "date": "2026-12-01", "tasks": [
+            { "date": "2026-12-01", "cid": "a", "uid": "u1", "stage": 0 },
+            { "date": "2026-12-01", "cid": "a", "uid": "u2", "stage": 0 }
+          ] },
+          { "date": "2026-12-02", "tasks": [
+            { "date": "2026-12-02", "cid": "a", "uid": "u3", "stage": 0 },
+            { "date": "2026-12-02", "cid": "a", "uid": "u4", "stage": 0 },
+            { "date": "2026-12-02", "cid": "a", "uid": "u1", "stage": 1 }
+          ] },
+          { "date": "2026-12-03", "tasks": [
+            { "date": "2026-12-03", "cid": "a", "uid": "u2", "stage": 1 },
+            { "date": "2026-12-03", "cid": "a", "uid": "u3", "stage": 1 },
+            { "date": "2026-12-03", "cid": "a", "uid": "u4", "stage": 1 }
+          ] }
+        ],
+        "stats": {
+          "totalUnits": 4,
+          "totalTasks": 8,
+          "doneTasks": 0,
+          "learnDays": 2,
+          "startDate": "2026-12-01",
+          "endDate": "2026-12-03",
+          "todayTasks": [
+            { "date": "2026-12-01", "cid": "a", "uid": "u1", "stage": 0 },
+            { "date": "2026-12-01", "cid": "a", "uid": "u2", "stage": 0 },
+            { "date": "2026-12-02", "cid": "a", "uid": "u3", "stage": 0 }
+          ],
+          "overdue": [
+            { "date": "2026-12-01", "cid": "a", "uid": "u1", "stage": 0 },
+            { "date": "2026-12-01", "cid": "a", "uid": "u2", "stage": 0 }
+          ],
+          "deferred": [
+            { "date": "2026-12-02", "cid": "a", "uid": "u4", "stage": 0 },
+            { "date": "2026-12-02", "cid": "a", "uid": "u1", "stage": 1 }
+          ]
+        }
+      }
+    },
+    {
+      "name": "done-shrinks-overdue-and-today-list",
+      "note": "今天 12-03。done 里 a|u1|0、a|u1|1 已完成 → 逾期只剩 12-02 的 u2 首学；今日只剩 u2 的复习。doneCount 还额外排除 a|u1|5（超出 intervals 长度）与 b|u9|0（不在计划里），所以 doneTasks=2。",
+      "plan": {
+        "startDate": "2026-12-01",
+        "dailyNew": 1,
+        "intervals": [1],
+        "maxDaily": 12,
+        "units": ["a|u1", "a|u2"],
+        "done": {
+          "a|u1|0": 1793000000000,
+          "a|u1|1": 1793000001000,
+          "a|u1|5": 1793000002000,
+          "b|u9|0": 1793000003000
+        },
+        "removed": [],
+        "skipped": {},
+        "todayDate": "",
+        "todayTaskKeys": []
+      },
+      "today": "2026-12-03",
+      "expect": {
+        "build": [
+          { "date": "2026-12-01", "tasks": [ { "date": "2026-12-01", "cid": "a", "uid": "u1", "stage": 0 } ] },
+          { "date": "2026-12-02", "tasks": [
+            { "date": "2026-12-02", "cid": "a", "uid": "u2", "stage": 0 },
+            { "date": "2026-12-02", "cid": "a", "uid": "u1", "stage": 1 }
+          ] },
+          { "date": "2026-12-03", "tasks": [ { "date": "2026-12-03", "cid": "a", "uid": "u2", "stage": 1 } ] }
+        ],
+        "stats": {
+          "totalUnits": 2,
+          "totalTasks": 4,
+          "doneTasks": 2,
+          "learnDays": 2,
+          "startDate": "2026-12-01",
+          "endDate": "2026-12-03",
+          "todayTasks": [
+            { "date": "2026-12-02", "cid": "a", "uid": "u2", "stage": 0 },
+            { "date": "2026-12-03", "cid": "a", "uid": "u2", "stage": 1 }
+          ],
+          "overdue": [ { "date": "2026-12-02", "cid": "a", "uid": "u2", "stage": 0 } ],
+          "deferred": []
+        }
+      }
+    },
+    {
+      "name": "removed-unit-keeps-its-slot",
+      "note": "移出 a|u2（index 1）：它不产出任何任务，但 b|u1 仍按 index 2 排在 12-03 首学（没有前移到 12-02），a|u1 的日期也完全不变。totalUnits 3→2、totalTasks 9→6；done 里的 a|u2|0 不计入 doneCount → doneTasks=0；learnDays 仍按占位数算 = 3。",
+      "plan": {
+        "startDate": "2026-12-01",
+        "dailyNew": 1,
+        "intervals": [1, 2],
+        "maxDaily": 12,
+        "units": ["a|u1", "a|u2", "b|u1"],
+        "done": { "a|u2|0": 1793000000000 },
+        "removed": ["a|u2"],
+        "skipped": {},
+        "todayDate": "",
+        "todayTaskKeys": []
+      },
+      "today": "2026-12-03",
+      "expect": {
+        "build": [
+          { "date": "2026-12-01", "tasks": [ { "date": "2026-12-01", "cid": "a", "uid": "u1", "stage": 0 } ] },
+          { "date": "2026-12-02", "tasks": [ { "date": "2026-12-02", "cid": "a", "uid": "u1", "stage": 1 } ] },
+          { "date": "2026-12-03", "tasks": [
+            { "date": "2026-12-03", "cid": "b", "uid": "u1", "stage": 0 },
+            { "date": "2026-12-03", "cid": "a", "uid": "u1", "stage": 2 }
+          ] },
+          { "date": "2026-12-04", "tasks": [ { "date": "2026-12-04", "cid": "b", "uid": "u1", "stage": 1 } ] },
+          { "date": "2026-12-05", "tasks": [ { "date": "2026-12-05", "cid": "b", "uid": "u1", "stage": 2 } ] }
+        ],
+        "stats": {
+          "totalUnits": 2,
+          "totalTasks": 6,
+          "doneTasks": 0,
+          "learnDays": 3,
+          "startDate": "2026-12-01",
+          "endDate": "2026-12-05",
+          "todayTasks": [
+            { "date": "2026-12-01", "cid": "a", "uid": "u1", "stage": 0 },
+            { "date": "2026-12-02", "cid": "a", "uid": "u1", "stage": 1 },
+            { "date": "2026-12-03", "cid": "b", "uid": "u1", "stage": 0 },
+            { "date": "2026-12-03", "cid": "a", "uid": "u1", "stage": 2 }
+          ],
+          "overdue": [
+            { "date": "2026-12-01", "cid": "a", "uid": "u1", "stage": 0 },
+            { "date": "2026-12-02", "cid": "a", "uid": "u1", "stage": 1 }
+          ],
+          "deferred": []
+        }
+      }
+    },
+    {
+      "name": "skipped-overdue-item-hidden-today",
+      "note": "今天 12-03 跳过逾期项 a|u1|0：不跳过时 overdue=3、todayTasks=4；跳过后 overdue=2、todayTasks=3（今天不再以「补」的身份回来），build 不变。",
+      "plan": {
+        "startDate": "2026-12-01",
+        "dailyNew": 1,
+        "intervals": [1],
+        "maxDaily": 12,
+        "units": ["a|u1", "a|u2"],
+        "done": {},
+        "removed": [],
+        "skipped": { "a|u1|0": { "at": 0, "on": true, "atDate": "2026-12-03" } },
+        "todayDate": "",
+        "todayTaskKeys": []
+      },
+      "today": "2026-12-03",
+      "expect": {
+        "build": [
+          { "date": "2026-12-01", "tasks": [ { "date": "2026-12-01", "cid": "a", "uid": "u1", "stage": 0 } ] },
+          { "date": "2026-12-02", "tasks": [
+            { "date": "2026-12-02", "cid": "a", "uid": "u2", "stage": 0 },
+            { "date": "2026-12-02", "cid": "a", "uid": "u1", "stage": 1 }
+          ] },
+          { "date": "2026-12-03", "tasks": [ { "date": "2026-12-03", "cid": "a", "uid": "u2", "stage": 1 } ] }
+        ],
+        "stats": {
+          "totalUnits": 2,
+          "totalTasks": 4,
+          "doneTasks": 0,
+          "learnDays": 2,
+          "startDate": "2026-12-01",
+          "endDate": "2026-12-03",
+          "todayTasks": [
+            { "date": "2026-12-02", "cid": "a", "uid": "u2", "stage": 0 },
+            { "date": "2026-12-02", "cid": "a", "uid": "u1", "stage": 1 },
+            { "date": "2026-12-03", "cid": "a", "uid": "u2", "stage": 1 }
+          ],
+          "overdue": [
+            { "date": "2026-12-02", "cid": "a", "uid": "u2", "stage": 0 },
+            { "date": "2026-12-02", "cid": "a", "uid": "u1", "stage": 1 }
+          ],
+          "deferred": []
+        }
+      }
+    },
+    {
+      "name": "skipped-undone-comes-back",
+      "note": "同上一个用例，但 on=false（撤销跳过，key 保留）：a|u1|0 立刻回到 overdue 和今日清单，overdue=3、todayTasks=4。",
+      "plan": {
+        "startDate": "2026-12-01",
+        "dailyNew": 1,
+        "intervals": [1],
+        "maxDaily": 12,
+        "units": ["a|u1", "a|u2"],
+        "done": {},
+        "removed": [],
+        "skipped": { "a|u1|0": { "at": 0, "on": false, "atDate": "2026-12-03" } },
+        "todayDate": "",
+        "todayTaskKeys": []
+      },
+      "today": "2026-12-03",
+      "expect": {
+        "build": [
+          { "date": "2026-12-01", "tasks": [ { "date": "2026-12-01", "cid": "a", "uid": "u1", "stage": 0 } ] },
+          { "date": "2026-12-02", "tasks": [
+            { "date": "2026-12-02", "cid": "a", "uid": "u2", "stage": 0 },
+            { "date": "2026-12-02", "cid": "a", "uid": "u1", "stage": 1 }
+          ] },
+          { "date": "2026-12-03", "tasks": [ { "date": "2026-12-03", "cid": "a", "uid": "u2", "stage": 1 } ] }
+        ],
+        "stats": {
+          "totalUnits": 2,
+          "totalTasks": 4,
+          "doneTasks": 0,
+          "learnDays": 2,
+          "startDate": "2026-12-01",
+          "endDate": "2026-12-03",
+          "todayTasks": [
+            { "date": "2026-12-01", "cid": "a", "uid": "u1", "stage": 0 },
+            { "date": "2026-12-02", "cid": "a", "uid": "u2", "stage": 0 },
+            { "date": "2026-12-02", "cid": "a", "uid": "u1", "stage": 1 },
+            { "date": "2026-12-03", "cid": "a", "uid": "u2", "stage": 1 }
+          ],
+          "overdue": [
+            { "date": "2026-12-01", "cid": "a", "uid": "u1", "stage": 0 },
+            { "date": "2026-12-02", "cid": "a", "uid": "u2", "stage": 0 },
+            { "date": "2026-12-02", "cid": "a", "uid": "u1", "stage": 1 }
+          ],
+          "deferred": []
+        }
+      }
+    },
+    {
+      "name": "skipped-due-today-item-hidden",
+      "note": "今天 12-02 跳过「今天到期」的复习 a|u1|1：它今天不出现（todayTasks 由 3 条降到 2 条），也不进 overdue；明天它会作为补项回来。注意：当前 Kotlin 的 stats() 只过滤了 overdue 和快照，没有过滤 dueToday，这一用例在 Kotlin 侧会是红的。",
+      "plan": {
+        "startDate": "2026-12-01",
+        "dailyNew": 1,
+        "intervals": [1],
+        "maxDaily": 12,
+        "units": ["a|u1", "a|u2"],
+        "done": {},
+        "removed": [],
+        "skipped": { "a|u1|1": { "at": 0, "on": true, "atDate": "2026-12-02" } },
+        "todayDate": "",
+        "todayTaskKeys": []
+      },
+      "today": "2026-12-02",
+      "expect": {
+        "build": [
+          { "date": "2026-12-01", "tasks": [ { "date": "2026-12-01", "cid": "a", "uid": "u1", "stage": 0 } ] },
+          { "date": "2026-12-02", "tasks": [
+            { "date": "2026-12-02", "cid": "a", "uid": "u2", "stage": 0 },
+            { "date": "2026-12-02", "cid": "a", "uid": "u1", "stage": 1 }
+          ] },
+          { "date": "2026-12-03", "tasks": [ { "date": "2026-12-03", "cid": "a", "uid": "u2", "stage": 1 } ] }
+        ],
+        "stats": {
+          "totalUnits": 2,
+          "totalTasks": 4,
+          "doneTasks": 0,
+          "learnDays": 2,
+          "startDate": "2026-12-01",
+          "endDate": "2026-12-03",
+          "todayTasks": [
+            { "date": "2026-12-01", "cid": "a", "uid": "u1", "stage": 0 },
+            { "date": "2026-12-02", "cid": "a", "uid": "u2", "stage": 0 }
+          ],
+          "overdue": [ { "date": "2026-12-01", "cid": "a", "uid": "u1", "stage": 0 } ],
+          "deferred": []
+        }
+      }
+    },
+    {
+      "name": "snapshot-list-is-frozen",
+      "note": "todayDate=今天且 todayTaskKeys 非空：todayTasks 直接按快照顺序返回（已完成的 a|u1|0 仍在清单里，不再重排/补位），快照里不存在的 key（z|u9|0）被丢弃；overdue 仍按 done 实时算（a|u1|0 已完成 → 空）。",
+      "plan": {
+        "startDate": "2026-12-01",
+        "dailyNew": 1,
+        "intervals": [1],
+        "maxDaily": 12,
+        "units": ["a|u1", "a|u2"],
+        "done": { "a|u1|0": 1793000000000 },
+        "removed": [],
+        "skipped": {},
+        "todayDate": "2026-12-02",
+        "todayTaskKeys": ["a|u1|0", "z|u9|0", "a|u2|0", "a|u1|1"]
+      },
+      "today": "2026-12-02",
+      "expect": {
+        "build": [
+          { "date": "2026-12-01", "tasks": [ { "date": "2026-12-01", "cid": "a", "uid": "u1", "stage": 0 } ] },
+          { "date": "2026-12-02", "tasks": [
+            { "date": "2026-12-02", "cid": "a", "uid": "u2", "stage": 0 },
+            { "date": "2026-12-02", "cid": "a", "uid": "u1", "stage": 1 }
+          ] },
+          { "date": "2026-12-03", "tasks": [ { "date": "2026-12-03", "cid": "a", "uid": "u2", "stage": 1 } ] }
+        ],
+        "stats": {
+          "totalUnits": 2,
+          "totalTasks": 4,
+          "doneTasks": 1,
+          "learnDays": 2,
+          "startDate": "2026-12-01",
+          "endDate": "2026-12-03",
+          "todayTasks": [
+            { "date": "2026-12-01", "cid": "a", "uid": "u1", "stage": 0 },
+            { "date": "2026-12-02", "cid": "a", "uid": "u2", "stage": 0 },
+            { "date": "2026-12-02", "cid": "a", "uid": "u1", "stage": 1 }
+          ],
+          "overdue": [],
+          "deferred": []
+        }
+      }
+    },
+    {
+      "name": "empty-plan",
+      "note": "没有单元：build 直接返回空数组，stats 全零，endDate 为 null，learnDays=0。",
+      "plan": {
+        "startDate": "2026-12-01",
+        "dailyNew": 3,
+        "intervals": [1, 2],
+        "maxDaily": 12,
+        "units": [],
+        "done": {},
+        "removed": [],
+        "skipped": {},
+        "todayDate": "",
+        "todayTaskKeys": []
+      },
+      "today": "2026-12-01",
+      "expect": {
+        "build": [],
+        "stats": {
+          "totalUnits": 0,
+          "totalTasks": 0,
+          "doneTasks": 0,
+          "learnDays": 0,
+          "startDate": "2026-12-01",
+          "endDate": null,
+          "todayTasks": [],
+          "overdue": [],
+          "deferred": []
+        }
+      }
+    }
+  ]
+}

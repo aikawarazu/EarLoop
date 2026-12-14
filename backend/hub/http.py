@@ -1,0 +1,727 @@
+"""Lingua Hub 的 HTTP 外壳：服务对象、任务队列、路由分发与响应工具。
+
+分工：
+  routes.py      URL → 动作，唯一的路由真相
+  api_v1.py      /api/v1/* 业务动作
+  api_legacy.py  旧接口与 PWA 兼容
+  site.py        页面与静态资源
+  studio_api.py  字幕工作台接口
+  transport.py   路径安全 / 文件发送 / 课程包读取
+"""
+from __future__ import annotations
+
+import inspect
+import json
+from datetime import datetime
+import queue
+import re
+import threading
+import time
+import traceback
+import uuid
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, quote, unquote, urlparse
+
+from lrcstudio.service.session import StudioSession
+
+from .api_legacy import ApiLegacy
+from .api_v1 import ApiV1
+from .config import Config
+from .routes import build_router
+from .site import SiteRoutes
+from .studio_api import StudioApi
+from . import job_state, store
+from .transport import MAX_BODY
+
+JOB_RETENTION_DAYS = 30
+JOB_SAVE_INTERVAL = 1.0
+INTERRUPTED_ERROR = "服务重启导致任务中断"
+
+
+class EventBus:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._clients: set[queue.Queue] = set()
+
+    def publish(self, name: str, payload) -> None:
+        try:
+            data = json.dumps(payload, ensure_ascii=False)
+        except Exception:
+            data = "{}"
+        with self._lock:
+            clients = list(self._clients)
+        for q in clients:
+            try:
+                q.put_nowait((name, data))
+            except Exception:
+                pass
+
+    def attach(self) -> queue.Queue:
+        q: queue.Queue = queue.Queue()
+        with self._lock:
+            self._clients.add(q)
+        return q
+
+    def detach(self, q: queue.Queue) -> None:
+        with self._lock:
+            self._clients.discard(q)
+
+
+def parse_progress_note(note: str) -> tuple[str, str]:
+    """从引擎的中文进度文案里提取模块与分片号，保持引擎接口不变。"""
+    s = str(note or "")
+    stage = ""
+    if "纠错" in s or "修复" in s:
+        stage = "纠错"
+    elif "广告" in s:
+        stage = "去广告"
+    elif "丰富" in s or "生成" in s or "教材" in s or "译文" in s:
+        stage = "生成"
+    m = (re.search(r"第\s*(\d+)\s*[/／]\s*(\d+)\s*(?:批|段|片)", s)
+         or re.search(r"生成\s*(\d+)\s*[/／]\s*(\d+)", s))
+    chunk = f"{m.group(1)}/{m.group(2)}" if m else ""
+    return stage, chunk
+
+
+class HubServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(self, addr, handler, cfg: Config):
+        super().__init__(addr, handler)
+        self.cfg = cfg
+        self.bus = EventBus()
+        self.router = build_router()
+        self.studio = StudioSession(
+            cfg.work / "studio", cfg.work / "studio-out",
+            emit=self.bus.publish,
+            media_url=lambda p: "/studio-api/media?p=" + quote(str(Path(p).resolve())),
+            allow_any_path=True,
+        )
+        self.jobs: dict[str, dict] = {}
+        self._job_cancels: dict[str, threading.Event] = {}
+        self._job_started: set[str] = set()
+        self._job_workers: dict[str, object] = {}
+        self.jobs_lock = threading.Lock()
+        self._jobs_path = cfg.data / "jobs.json"
+        self._last_job_save = 0.0
+        self._restore_jobs()
+
+    def _restore_jobs(self) -> None:
+        """从磁盘恢复任务历史；重启时未结束的任务标记为 interrupted。"""
+        doc = store.read_json(self._jobs_path, None)
+        if not isinstance(doc, dict) or not isinstance(doc.get("jobs"), list):
+            return
+        changed = False
+        repaired: list[str] = []
+        for item in doc["jobs"]:
+            if not isinstance(item, dict):
+                continue
+            job_id = str(item.get("id") or "")
+            if not job_id or job_id in self.jobs:
+                continue
+            was_active = item.get("status") in ("queued", "running")
+            if was_active:
+                item["status"] = "interrupted"
+                item["finishedAt"] = float(item.get("finishedAt") or time.time())
+                item["error"] = INTERRUPTED_ERROR
+                item["cancelRequested"] = bool(item.get("cancelRequested"))
+                item.setdefault("events", []).append({
+                    "at": 0, "pct": 100, "unit": "", "stage": "中断",
+                    "chunk": "", "detail": INTERRUPTED_ERROR,
+                })
+                changed = True
+            # 已经写成 interrupted 的历史任务同样需要整理逐课状态，但不要重复记事件
+            if (was_active or item.get("status") == "interrupted") and \
+                    job_state.repair_interrupted_job(item):
+                repaired.append(job_id)
+                changed = True
+            self.jobs[job_id] = item
+        count = len(self.jobs)
+        self._prune_jobs_locked()
+        changed = changed or len(self.jobs) != count
+        for job_id in repaired:
+            self._refresh_summary_locked(job_id)
+        if changed or doc.get("version") != 1:
+            self._save_jobs_locked(force=True)
+
+    def _prune_jobs_locked(self) -> None:
+        """按 30 天时间窗口淘汰已结束任务；活跃任务永不过期。"""
+        cutoff = time.time() - JOB_RETENTION_DAYS * 86400
+        expired = []
+        for job in self.jobs.values():
+            if job.get("status") in job_state.ACTIVE_STATUSES:
+                continue
+            stamp = float(job.get("finishedAt") or job.get("createdAt") or 0)
+            if stamp and stamp < cutoff:
+                expired.append(str(job.get("id") or ""))
+        for job_id in expired:
+            self.jobs.pop(job_id, None)
+
+    def _save_jobs_locked(self, force: bool = False) -> None:
+        """调用方必须持有 jobs_lock；进度写入按间隔节流。"""
+        now = time.time()
+        if not force and now - self._last_job_save < JOB_SAVE_INTERVAL:
+            return
+        self._last_job_save = now
+        doc = {
+            "version": 1,
+            "jobs": sorted(self.jobs.values(),
+                           key=lambda j: j.get("createdAt") or 0, reverse=True),
+        }
+        for attempt in range(3):
+            try:
+                store.write_json(self._jobs_path, doc)
+                break
+            except PermissionError:
+                if attempt == 2:
+                    traceback.print_exc()
+                else:
+                    time.sleep(0.02 * (attempt + 1))
+            except Exception:
+                traceback.print_exc()
+                break
+
+    def _save_jobs(self) -> None:
+        with self.jobs_lock:
+            self._save_jobs_locked(force=True)
+
+    def server_close(self) -> None:
+        try:
+            self._save_jobs()
+        finally:
+            super().server_close()
+
+    def find_active_job(self, sid: str, op: str = "") -> dict | None:
+        with self.jobs_lock:
+            for job in self.jobs.values():
+                if (job.get("seriesId") == sid and (not op or job.get("op") == op)
+                        and job.get("status") in job_state.ACTIVE_STATUSES):
+                    return dict(job)
+        return None
+
+    @staticmethod
+    def _accepts_unit_event(fn) -> bool:
+        try:
+            params = inspect.signature(fn).parameters.values()
+            return sum(1 for p in params
+                       if p.kind in (p.POSITIONAL_ONLY, p.POSITIONAL_OR_KEYWORD)) >= 3
+        except (TypeError, ValueError):
+            return False
+
+    def _active_for_sid_locked(self, sid: str) -> dict | None:
+        for job in self.jobs.values():
+            if (job.get("seriesId") == sid
+                    and job.get("status") in job_state.ACTIVE_STATUSES):
+                return job
+        return None
+
+    def _launch_locked(self, job_id: str, state: dict) -> None:
+        """调用方必须持有 jobs_lock；启动该课程的下一个排队任务。"""
+        factory = self._job_workers.get(job_id)
+        if factory is None or job_id in self._job_started:
+            return
+        cancel = threading.Event()
+        self._job_cancels[job_id] = cancel
+        self._job_started.add(job_id)
+        state["status"] = "running"
+        state["startedAt"] = time.time()
+        state["queuePosition"] = 0
+        self._save_jobs_locked(force=True)
+        worker = factory(cancel)
+        threading.Thread(target=worker, daemon=True,
+                         name=f"hub-job-{job_id}").start()
+
+    def _kick_queue_locked(self, sid: str) -> None:
+        """当前任务进入终态后，启动同课程最早的 queued 任务。"""
+        if any(j.get("seriesId") == sid and j.get("status") == "running"
+               for j in self.jobs.values()):
+            return
+        waiting = [j for j in self.jobs.values()
+                   if j.get("seriesId") == sid and j.get("status") == "queued"]
+        waiting.sort(key=lambda j: (float(j.get("createdAt") or 0), str(j.get("id") or "")))
+        if waiting:
+            self._launch_locked(str(waiting[0]["id"]), waiting[0])
+
+    def _refresh_summary_locked(self, job_id: str) -> None:
+        """统一收敛逐课计数、警告数、通知状态与一句话结论。"""
+        job = self.jobs.get(job_id)
+        if not job:
+            return
+        states = job.get("unitStates") or []
+        summary = job_state.summary_counts(states)
+        job["unitCounts"] = summary["counts"]
+        job["completedUnits"] = summary["counts"].get("completed", 0)
+        job["pendingUnits"] = summary["counts"].get("pending", 0)
+        job["failedUnits"] = summary["counts"].get("failed", 0)
+        job["stageCounts"] = summary["stageCounts"]
+        job["warningSummary"] = summary["warningSummary"]
+        job["warningCount"] = sum(1 for row in states if row.get("warnings"))
+        job["notify"] = (job.get("status") == "done"
+                         and not job["warningCount"] and not job["failedUnits"])
+        job["summary"] = job_state.one_line_summary(job)
+
+    def _finalize_locked(self, job_id: str) -> None:
+        """任务进入终态：未完成的运行中单元回到待处理，再收敛统计。"""
+        job = self.jobs.get(job_id)
+        if not job:
+            return
+        for row in job.get("unitStates") or []:
+            if row.get("status") == "running":
+                row["status"] = "pending"
+        self._refresh_summary_locked(job_id)
+
+    def start_job(self, name: str, sid: str, op: str, total: int, fn, *,
+                  calls: int = 0, meta: dict | None = None,
+                  config: dict | None = None, series_title: str = "",
+                  units=None, stages=None, parent_job_id: str = "",
+                  recovery_mode: str = "") -> str:
+        """后台跑整门课任务；同课程 FIFO 排队，不同课程并行。
+
+        fn 可接收第三个参数 unit_event(unitId, patch)，用于逐课结构化上报；
+        旧的两参数 fn 继续可用。
+        """
+        job_id = uuid.uuid4().hex[:12]
+        now = time.time()
+        state = {
+            "id": job_id,
+            "name": name,
+            "seriesId": sid,
+            "seriesTitle": str(series_title or sid),
+            "op": op,
+            "status": "queued",
+            "done": 0,
+            "total": int(total),
+            "percent": 0.0,
+            "current": "",
+            "detail": "",
+            "calls": int(calls),
+            "meta": dict(meta or {}),
+            "config": dict(config or {}),
+            "unitStates": job_state.initial_unit_states(units, stages, op),
+            "unitCounts": {},
+            "completedUnits": 0,
+            "currentUnit": "",
+            "pendingUnits": int(total),
+            "failedUnits": 0,
+            "currentStage": "",
+            "stageCounts": {},
+            "warningSummary": [],
+            "warningCount": 0,
+            "queuePosition": 0,
+            "parentJobId": str(parent_job_id or ""),
+            "recoveryMode": str(recovery_mode or ""),
+            "notify": False,
+            "summary": "",
+            "createdAt": now,
+            "startedAt": 0,
+            "finishedAt": 0,
+            "error": "",
+            "result": None,
+            "stage": "",
+            "chunk": "",
+            "cancelRequested": False,
+            "events": [],
+        }
+        accepts_unit = self._accepts_unit_event(fn)
+
+        def unit_event(unit_id, patch, detail=""):
+            with self.jobs_lock:
+                job = self.jobs.get(job_id)
+                if not job:
+                    return
+                states = job.setdefault("unitStates", [])
+                uid = str(unit_id or "")
+                index = next((i for i, row in enumerate(states)
+                              if str(row.get("unitId")) == uid), -1)
+                if index < 0:
+                    seed = job_state.initial_unit_states(
+                        [{"id": uid, "title": uid}], stages, op)
+                    states.append(seed[0])
+                    index = len(states) - 1
+                row = states[index]
+                action = str((patch or {}).get("action") or "")
+                if action == "result":
+                    row = job_state.apply_unit_result(row, patch.get("result") or {}, op)
+                elif action == "fail":
+                    row = job_state.apply_unit_failure(
+                        row, patch.get("error") or "", patch.get("stage") or "")
+                else:
+                    row = dict(row)
+                    for key in ("status", "stage", "error", "startedAt", "stageResults"):
+                        if key in patch:
+                            row[key] = patch[key]
+                    if row.get("status") == "running" and not row.get("startedAt"):
+                        row["startedAt"] = time.time()
+                states[index] = row
+                summary = job_state.summary_counts(states)
+                job["unitCounts"] = summary["counts"]
+                job["completedUnits"] = summary["counts"].get("completed", 0)
+                job["failedUnits"] = summary["counts"].get("failed", 0)
+                job["pendingUnits"] = summary["counts"].get("pending", 0)
+                job["stageCounts"] = summary["stageCounts"]
+                job["warningSummary"] = summary["warningSummary"]
+                job["warningCount"] = sum(1 for x in states if x.get("warnings"))
+                job["currentUnit"] = uid
+                if row.get("stage"):
+                    job["currentStage"] = str(row["stage"])
+                job.setdefault("events", []).append({
+                    "at": round(time.time() - float(job.get("startedAt") or now), 1),
+                    "pct": float(job.get("percent") or 0),
+                    "unit": uid,
+                    "stage": str(row.get("stage") or ""),
+                    "chunk": "",
+                    "detail": str(detail or action or "单元状态更新"),
+                    "kind": "key",
+                })
+                if len(job["events"]) > 400:
+                    del job["events"][:-400]
+                self._save_jobs_locked()
+
+        def progress(done, total_n, current="", detail="", percent=None):
+            with self.jobs_lock:
+                job = self.jobs.get(job_id)
+                if not job:
+                    return
+                try:
+                    done_n = float(done or 0)
+                except (TypeError, ValueError):
+                    done_n = 0.0
+                total_i = max(1, int(total_n or 0))
+                pct = (float(percent) if percent is not None
+                       else done_n / total_i * 100.0)
+                # 整体进度 = 已完成单元 + 当前单元内部进度，阶段进度不覆盖它
+                job["done"] = int(done_n)
+                job["total"] = total_i
+                job["percent"] = round(max(0.0, min(100.0, pct)), 1)
+                name = str(current or "")
+                if name and name != job.get("current"):
+                    job["detail"] = ""
+                    job["currentUnit"] = name
+                job["current"] = name
+                if detail:
+                    job["detail"] = str(detail)
+                stage, chunk = parse_progress_note(job["detail"])
+                if stage:
+                    job["stage"] = stage
+                    job["currentStage"] = stage
+                if chunk:
+                    job["chunk"] = chunk
+                events = job.setdefault("events", [])
+                last = events[-1] if events else None
+                if (not last or last.get("stage") != job["stage"]
+                        or last.get("chunk") != job["chunk"]
+                        or last.get("detail") != job["detail"]):
+                    events.append({
+                        "at": round(time.time() - float(job.get("startedAt") or now), 1),
+                        "pct": job["percent"],
+                        "unit": name,
+                        "stage": job["stage"],
+                        "chunk": job["chunk"],
+                        "detail": job["detail"],
+                        "kind": "progress",
+                    })
+                    if len(events) > 400:
+                        del events[:-400]
+                self._save_jobs_locked()
+
+        def make_worker(cancel):
+            def worker():
+                try:
+                    if accepts_unit:
+                        result = fn(progress, cancel, unit_event)
+                    else:
+                        result = fn(progress, cancel)
+                    with self.jobs_lock:
+                        job = self.jobs.get(job_id)
+                        if not job:
+                            return
+                        cancelled = cancel.is_set() or bool(job.get("cancelRequested"))
+                        job.update({
+                            "status": "cancelled" if cancelled else "done",
+                            "result": result,
+                            "finishedAt": time.time(),
+                        })
+                        self._finalize_locked(job_id)
+                        job.setdefault("events", []).append({
+                            "at": 0, "pct": 100, "unit": "", "stage": "完成",
+                            "chunk": "", "detail": "任务结束", "kind": "key",
+                        })
+                        self._save_jobs_locked(force=True)
+                except Exception as exc:
+                    with self.jobs_lock:
+                        job = self.jobs.get(job_id)
+                        if not job:
+                            return
+                        err = f"{type(exc).__name__}: {exc}"
+                        cancelled = cancel.is_set() or bool(job.get("cancelRequested"))
+                        job.update({
+                            "status": "cancelled" if cancelled else "failed",
+                            "error": err,
+                            "finishedAt": time.time(),
+                        })
+                        self._finalize_locked(job_id)
+                        job.setdefault("events", []).append({
+                            "at": 0, "pct": 100, "unit": "", "stage": "失败",
+                            "chunk": "", "detail": err, "kind": "key",
+                        })
+                        self._save_jobs_locked(force=True)
+                finally:
+                    with self.jobs_lock:
+                        self._job_cancels.pop(job_id, None)
+                        self._job_workers.pop(job_id, None)
+                        self._job_started.discard(job_id)
+                        self._kick_queue_locked(sid)
+            return worker
+
+        with self.jobs_lock:
+            self.jobs[job_id] = state
+            self._job_workers[job_id] = make_worker
+            self._prune_jobs_locked()
+            self._save_jobs_locked(force=True)
+            already = [j for j in self.jobs.values()
+                       if str(j.get("id")) != job_id and j.get("seriesId") == sid
+                       and j.get("status") in job_state.ACTIVE_STATUSES]
+            if not already:
+                self._launch_locked(job_id, state)
+        return job_id
+
+    def cancel_job(self, job_id: str) -> dict:
+        with self.jobs_lock:
+            job = self.jobs.get(job_id)
+            if not job:
+                raise FileNotFoundError(f"任务不存在：{job_id}")
+            status = str(job.get("status") or "")
+            if status not in job_state.ACTIVE_STATUSES:
+                return self._job_view(job)
+            sid = str(job.get("seriesId") or "")
+            if status == "queued" and job_id not in self._job_started:
+                # 排队任务没有执行线程，可以立即取消并让调度器补位
+                job.update({"status": "cancelled", "cancelRequested": True,
+                            "finishedAt": time.time()})
+                self._finalize_locked(job_id)
+                job.setdefault("events", []).append({
+                    "at": 0, "pct": 0, "unit": "", "stage": "取消",
+                    "chunk": "", "detail": "排队任务已取消", "kind": "key",
+                })
+                self._save_jobs_locked(force=True)
+                self._job_workers.pop(job_id, None)
+                self._job_started.discard(job_id)
+                self._kick_queue_locked(sid)
+                return self._job_view(job)
+            event = self._job_cancels.get(job_id)
+            if event:
+                event.set()
+                job["cancelRequested"] = True
+                self._save_jobs_locked(force=True)
+            return self._job_view(job)
+
+    def acknowledge_job(self, job_id: str, acknowledged: bool = True) -> dict:
+        """标记任务已处理，清除顶栏的“需要处理”提醒；不改动任务结果。"""
+        with self.jobs_lock:
+            job = self.jobs.get(job_id)
+            if not job:
+                raise FileNotFoundError(f"任务不存在：{job_id}")
+            job["acknowledged"] = bool(acknowledged)
+            job["acknowledgedAt"] = time.time() if acknowledged else 0
+            self._save_jobs_locked(force=True)
+            return self._job_view(job)
+
+    def _job_view(self, job: dict) -> dict:
+        """补上队列位置、耗时与预计剩余；任务结束后不再估算。"""
+        data = dict(job)
+        # 旧任务没有 v2 字段时提供只读空值，不补造历史配置
+        for key, default in (("config", {}), ("unitStates", []), ("unitCounts", {}),
+                             ("stageCounts", {}), ("warningSummary", []),
+                             ("events", []), ("meta", {})):
+            data.setdefault(key, default)
+        data.setdefault("seriesTitle", str(data.get("seriesId") or ""))
+        data.setdefault("warningCount", 0)
+        data.setdefault("queuePosition", 0)
+        created = float(data.get("createdAt") or 0)
+        started = float(data.get("startedAt") or created or time.time())
+        if data.get("status") in job_state.ACTIVE_STATUSES:
+            elapsed = max(0.0, time.time() - started)
+            pct = float(data.get("percent") or 0)
+            data["etaSec"] = int(elapsed / pct * (100 - pct)) if pct >= 1 else 0
+            data["elapsedSec"] = int(elapsed)
+        else:
+            finished = float(data.get("finishedAt") or time.time())
+            data["etaSec"] = 0
+            data["elapsedSec"] = int(max(0.0, finished - started))
+        if data.get("status") == "queued":
+            sid = str(data.get("seriesId") or "")
+            waiting = sorted(
+                [j for j in self.jobs.values()
+                 if j.get("seriesId") == sid and j.get("status") == "queued"],
+                key=lambda j: (float(j.get("createdAt") or 0), str(j.get("id") or "")))
+            data["queuePosition"] = next(
+                (i + 1 for i, j in enumerate(waiting)
+                 if str(j.get("id")) == str(data.get("id"))), 1)
+            data["queueAhead"] = int(data["queuePosition"]) - 1
+        elif data.get("status") == "running":
+            data["queuePosition"] = 0
+            data["queueAhead"] = 0
+        data["displayStatus"] = (
+            "cancelling" if data.get("cancelRequested")
+            and data.get("status") in job_state.ACTIVE_STATUSES
+            else data.get("status"))
+        data["needsAttention"] = job_state.needs_attention(data)
+        data["ackSupported"] = True
+        data.setdefault("acknowledged", False)
+        data["summary"] = job_state.one_line_summary(data)
+        return data
+
+    def job_status(self, job_id: str) -> dict:
+        with self.jobs_lock:
+            job = self.jobs.get(job_id)
+            if not job:
+                raise FileNotFoundError(f"任务不存在：{job_id}")
+            return self._job_view(job)
+
+    def list_jobs(self, sid: str = "", limit: int = 30, *, offset: int = 0,
+                  status: str = "", op: str = "", q: str = "",
+                  date_from: str = "", date_to: str = "",
+                  with_total: bool = False):
+        with self.jobs_lock:
+            jobs = list(self.jobs.values())
+            wanted = [x.strip() for x in str(status or "").split(",") if x.strip()]
+            needle = str(q or "").strip().lower()
+            low = str(date_from or "")
+            high = str(date_to or "")
+
+            def hit(job: dict) -> bool:
+                if sid and job.get("seriesId") != sid:
+                    return False
+                if op and job.get("op") != op:
+                    return False
+                state = str(job.get("status") or "")
+                if wanted and not any(
+                        w == state or (w == "active" and state in job_state.ACTIVE_STATUSES)
+                        or (w == "needs_attention" and job_state.needs_attention(job))
+                        for w in wanted):
+                    return False
+                if needle and not any(
+                        needle in str(job.get(key) or "").lower()
+                        for key in ("name", "seriesTitle", "seriesId", "id",
+                                    "current", "detail")):
+                    return False
+                if low or high:
+                    stamp = float(job.get("createdAt") or 0)
+                    day = datetime.fromtimestamp(stamp).strftime("%Y-%m-%d") if stamp else ""
+                    if low and day < low:
+                        return False
+                    if high and day > high:
+                        return False
+                return True
+
+            jobs = [j for j in jobs if hit(j)]
+            jobs.sort(key=lambda j: (
+                0 if j.get("status") in job_state.ACTIVE_STATUSES else 1,
+                -(float(j.get("createdAt") or 0))))
+            total = len(jobs)
+            start = max(0, int(offset or 0))
+            page = jobs[start:start + max(1, int(limit or 30))]
+            views = [self._job_view(j) for j in page]
+            return (views, total) if with_total else views
+
+
+class Handler(ApiV1, ApiLegacy, SiteRoutes, StudioApi, BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+    server_version = "LinguaHub/0.2"
+
+    # ------------------------------------------------------------ 基础
+    def log_message(self, fmt, *args):
+        if "/library/" in (args[0] if args else ""):
+            return
+        print("[hub] " + (fmt % args))
+
+    def _cors(self):
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Access-Control-Allow-Methods", "GET,POST,PATCH,DELETE,OPTIONS")
+        self.send_header("Access-Control-Allow-Headers",
+                         "Content-Type,X-File-Name,X-Lingua-Token,Range")
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+
+    def _json(self, status: int, obj) -> None:
+        body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        if self.command != "HEAD":
+            self.wfile.write(body)
+
+    def _error(self, status: int, message: str, code: str = "") -> None:
+        self._json(status, {"error": {"code": code or "error", "message": str(message)},
+                            "message": str(message)})
+
+    def _body(self) -> dict:
+        length = int(self.headers.get("Content-Length") or 0)
+        if length > MAX_BODY:
+            raise ValueError("请求体过大")
+        raw = self.rfile.read(length) if length else b"{}"
+        if not raw.strip():
+            return {}
+        data = json.loads(raw.decode("utf-8"))
+        return data if isinstance(data, dict) else {"value": data}
+
+    def _base(self) -> str:
+        host = self.headers.get("Host") or f"{self.server.cfg.host}:{self.server.cfg.port}"
+        proto = self.headers.get("X-Forwarded-Proto") or "http"
+        return f"{proto}://{host}"
+
+    def _token_ok(self) -> bool:
+        token = self.server.cfg.token
+        if not token:
+            return True
+        got = (self.headers.get("X-Lingua-Token") or
+               (parse_qs(urlparse(self.path).query).get("token") or [""])[0])
+        return got == token
+
+    # ------------------------------------------------------------ 路由
+    def do_OPTIONS(self):
+        self._cors()
+
+    def do_HEAD(self):
+        self._dispatch("GET")
+
+    def do_GET(self):
+        self._dispatch("GET")
+
+    def do_POST(self):
+        self._dispatch("POST")
+
+    def do_PATCH(self):
+        self._dispatch("PATCH")
+
+    def do_DELETE(self):
+        self._dispatch("DELETE")
+
+    def _dispatch(self, method: str) -> None:
+        """查路由表 → 调动作，异常在这里统一映射成状态码。"""
+        url = urlparse(self.path)
+        path = unquote(url.path)
+        query = parse_qs(url.query)
+        route, match = self.server.router.match(method, path)
+        try:
+            if route is None:
+                if method != "GET":
+                    # 请求体没被读取，留在连接里会污染 keep-alive 的下一个请求
+                    self.close_connection = True
+                raise FileNotFoundError(path)
+            getattr(self, route.action)(match, query)
+        except PermissionError as e:
+            self._error(403, e, "forbidden")
+        except FileNotFoundError as e:
+            self._error(404, e, "not_found")
+        except (ValueError, RuntimeError) as e:
+            self._error(400, e, "bad_request")
+        except Exception as e:
+            traceback.print_exc()
+            self._error(500, f"{type(e).__name__}: {e}", "internal")

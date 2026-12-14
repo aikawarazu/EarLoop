@@ -1,0 +1,32 @@
+{
+  "name": "Lingua · 影音精听",
+  "short_name": "Lingua",
+  "description": "视频与音频逐句字幕、六种练习模式、盲听与跟读；可连自建资源同步服务器按「系列 → 期」离线学习。",
+  "start_url": "./",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "any",
+  "background_color": "#0f1419",
+  "theme_color": "#0f1419",
+  "lang": "zh-CN",
+  "categories": ["education", "utilities"],
+  "shortcuts": [
+    {
+      "name": "学习方法",
+      "short_name": "练法",
+      "description": "按基础选一种练法，一键套用学习模式",
+      "url": "./index.html#/methods"
+    },
+    {
+      "name": "学习台账",
+      "short_name": "台账",
+      "description": "今日时长、生词本、错题集、收藏与播单",
+      "url": "./index.html#/hub"
+    }
+  ],
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "icons/icon-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}

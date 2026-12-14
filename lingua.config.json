@@ -1,0 +1,28 @@
+{
+  "schemaVersion": 1,
+  "profile": "dev",
+  "site": {
+    "name": "Lingua",
+    "resourceBase": "http://langsync.local:31366",
+    "personalBase": "http://langsync.local:31366"
+  },
+  "features": {
+    "admin": true,
+    "studio": true,
+    "plan": true,
+    "playlist": true
+  },
+  "profiles": {
+    "dev": {},
+    "public": {
+      "site": {
+        "resourceBase": "https://example.com",
+        "personalBase": "http://langsync.local:31366"
+      },
+      "features": {
+        "admin": false,
+        "studio": false
+      }
+    }
+  }
+}

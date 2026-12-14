@@ -1,0 +1,216 @@
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const test = require('node:test');
+const vm = require('node:vm');
+
+function loadSync(coreOverrides = {}) {
+  const context = {
+    console,
+    Promise,
+    setTimeout,
+    clearTimeout,
+    location: { href: 'http://localhost/' },
+    LCore: {
+      state() { return { sync: {}, settings: {} }; },
+      getEpisode() { return Promise.resolve(null); },
+      saveCourse() { return Promise.resolve(); },
+      ...coreOverrides,
+    },
+  };
+  context.window = context;
+  context.global = context;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../js/sync.js'), 'utf8'), context);
+  return context.LSync;
+}
+
+function unit(id, tracks) {
+  return { id, index: 1, title: id, tracks, subtitleDefs: [] };
+}
+
+test('backend course listing uses the explicitly tested server address', async () => {
+  const urls = [];
+  const context = {
+    console,
+    Promise,
+    setTimeout,
+    clearTimeout,
+    location: { href: 'http://localhost/' },
+    fetch(url) {
+      urls.push(url);
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ courses: [] }) });
+    },
+    LCore: { state() { return { sync: { base: 'http://old.local' }, settings: {} }; } },
+  };
+  context.window = context;
+  context.global = context;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../js/sync.js'), 'utf8'), context);
+
+  await context.LSync.listBackendCourses({ base: 'http://new.local/' });
+
+  assert.deepEqual(urls, ['http://new.local/api/courses']);
+});
+
+test('backend course import uses the tested server for requests and relative assets', async () => {
+  const urls = [];
+  const normalized = [];
+  const context = {
+    console,
+    Promise,
+    setTimeout,
+    clearTimeout,
+    location: { href: 'http://localhost/' },
+    fetch(url) {
+      urls.push(url);
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ id: 'course', units: [] }) });
+    },
+    LCore: {
+      state() { return { sync: { base: 'http://old.local' }, settings: {} }; },
+      normalizePackage(pkg, base) { normalized.push(base); return { ...pkg, units: [] }; },
+      saveCourse() { return Promise.resolve(); },
+    },
+  };
+  context.window = context;
+  context.global = context;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../js/sync.js'), 'utf8'), context);
+
+  await context.LSync.importBackendCourse('folder/course.json', { base: 'http://new.local/' });
+
+  assert.deepEqual(urls, ['http://new.local/api/course?path=folder%2Fcourse.json']);
+  assert.deepEqual(normalized, ['http://new.local/library/course/']);
+});
+
+test('series download reports partial failures instead of only a total count', async () => {
+  const sync = loadSync();
+  const progress = [];
+  const course = {
+    id: 'series',
+    origin: 'import',
+    units: [unit('good', [{ url: 'idb:sync:series/good/a.mp3' }]), unit('bad', [])],
+  };
+
+  const result = await sync.downloadSeries(course, (event) => progress.push(event));
+
+  assert.equal(result.total, 2);
+  assert.equal(result.succeeded, 1);
+  assert.equal(result.failed, 1);
+  assert.match(result.errors[0].message, /没有媒体/);
+  assert.equal(progress.some((event) => event.error), true);
+});
+
+test('offline course rewrite preserves subtitle pack ownership and metadata', async () => {
+  let saved;
+  const sync = loadSync({ saveCourse(_id, record) { saved = record; return Promise.resolve(); } });
+  const segmentation = { mode: 'manual', paragraphs: [{ start: 0, end: 2 }] };
+  const subtitle = {
+    id: 'explained', label: '讲解字幕', lrc: 'subtitles/u001.lrc', audioIndex: 1,
+    version: 4, sha256: 'source-sha', segmentation,
+  };
+  const course = {
+    id: 'series',
+    origin: 'import',
+    units: [{
+      ...unit('one', [
+        { url: 'idb:sync:series/one/a.mp3', lrc: 'a.lrc' },
+        { url: 'idb:sync:series/one/b.mp3', lrc: 'b.lrc' },
+      ]),
+      subtitleDefs: [subtitle, { id: 'first', label: '第一轨', lrc: 'first.lrc', audioIndex: 0 }],
+    }],
+  };
+
+  await sync.downloadSeries(course);
+
+  assert.equal(saved.pkg.schemaVersion, 2);
+  assert.equal(saved.pkg.units[0].subtitles.length, 0);
+  assert.deepEqual(JSON.parse(JSON.stringify(saved.pkg.units[0].audio[0].subtitles[0])), {
+    id: 'first', label: '第一轨', lrc: 'first.lrc', audioIndex: 0,
+    version: '', sha256: '', segmentation: null, segments: null,
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(saved.pkg.units[0].audio[1].subtitles[0])), {
+    ...subtitle, segments: null,
+  });
+});
+
+test('series download reports complete success when every episode is cached', async () => {
+  const sync = loadSync();
+  const course = {
+    id: 'series',
+    origin: 'import',
+    units: [unit('one', [{ url: 'idb:sync:series/one/a.mp3' }]), unit('two', [{ url: 'idb:sync:series/two/a.mp3' }])],
+  };
+
+  const result = await sync.downloadSeries(course);
+
+  assert.equal(result.total, 2);
+  assert.equal(result.succeeded, 2);
+  assert.equal(result.failed, 0);
+  assert.equal(result.errors.length, 0);
+});
+
+
+test('manifest import stores a subscription and pending counter works', async () => {
+  const st = { sync: { base: 'http://nas.local:31366' }, settings: {} };
+  let saved = 0;
+  const manifest = { kind: 'lingua-resource', id: 'demo', title: 'Demo', unitCount: 2,
+                     version: '1.0.0', rev: 'abc', bytes: 10, files: [{ path: 'a.json' }] };
+  const context = {
+    console, Promise, setTimeout, clearTimeout,
+    location: { href: 'http://localhost/' },
+    fetch() { return Promise.resolve({ ok: true, json: () => Promise.resolve(manifest) }); },
+    LCore: {
+      state() { return st; },
+      save() { saved += 1; },
+      getEpisode() { return Promise.resolve(null); },
+      saveCourse() { return Promise.resolve(); },
+    },
+  };
+  context.window = context;
+  context.global = context;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../js/sync.js'), 'utf8'), context);
+  const sync = context.LSync;
+  const result = await sync.importManifest('https://cdn.example/demo/manifest.json');
+  assert.equal(result.title, 'Demo');
+  assert.equal(result.files, 1);
+  assert.equal(sync.listSources().length, 1);
+  assert.ok(saved > 0);
+  sync.markPending();
+  sync.markPending();
+  assert.equal(st.sync.pending, 2);
+  sync.clearPending();
+  assert.equal(st.sync.pending, 0);
+});
+
+test('resourceBase falls back to personal base and loads runtime config', async () => {
+  const st = { sync: { base: 'http://nas.local:31366/' }, settings: {} };
+  const urls = [];
+  const context = {
+    console, Promise, setTimeout, clearTimeout,
+    location: { href: 'http://localhost/' },
+    fetch(url) {
+      urls.push(url);
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({
+        profile: 'public',
+        site: { resourceBase: 'https://cdn.example/' },
+        features: { admin: false }
+      }) });
+    },
+    LCore: {
+      state() { return st; },
+      save() {},
+      getEpisode() { return Promise.resolve(null); },
+      saveCourse() { return Promise.resolve(); }
+    },
+  };
+  context.window = context;
+  context.global = context;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../js/sync.js'), 'utf8'), context);
+  const sync = context.LSync;
+  assert.equal(sync.resourceBase(), 'http://nas.local:31366');
+  const conf = await sync.loadRuntimeConfig();
+  assert.deepEqual(urls, ['http://nas.local:31366/api/v1/health']);
+  assert.equal(conf.profile, 'public');
+  assert.equal(conf.resourceBase, 'https://cdn.example');
+  assert.equal(conf.personalBase, 'http://nas.local:31366');
+  assert.equal(conf.features.admin, false);
+});
+

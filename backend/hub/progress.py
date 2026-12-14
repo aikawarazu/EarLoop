@@ -1,0 +1,415 @@
+"""单用户学习进度：一份 JSON 文档，手机 / 网页各自上传，服务端负责合并。
+
+为什么不用数据库：这个项目本来就是「一个资源站 + 几台自己的设备」，
+用户量是 1，文件足够，出问题可以直接打开看、直接备份。
+
+文档形状（version 1）::
+
+    {
+      "version": 1,
+      "updatedAt": 0,
+      "devices":  {"<deviceId>": {"name": "...", "lastSync": 0}},
+      "days":     {"2026-11-19": {"<deviceId>": 1234}},      # 秒，按设备分片
+      "units":    {"cid|uid": {"seg": 0, "posMs": 0, "posAt": 0,
+                               "doneAt": 0, "seconds": {"<deviceId>": 120}}},
+      "last":     {"courseId": "", "unitId": "", "seg": 0, "at": 0},
+      "favorites": {"cid|uid|seg": {"at": 0, "deletedAt": 0, ...}},
+      "playlists": {"<id>": {"at": 0, "deletedAt": 0, "name": "...",
+                             "refs": {"cid|uid|seg": {"at": 0, "deletedAt": 0, ...}}}},
+      "plan":     {"startDate": "...", "dailyNew": 3, "intervals": [1, 2, 4, 7, 15],
+                   "maxDaily": 12, "units": ["cid|uid"],
+                   "removed": ["cid|uid"],   # 移出计划的单元，仍在 units 里占位
+                   "done": {"cid|uid|stage": 0},
+                   "skipped": {"cid|uid|stage": {"at": 0, "on": True}},
+                   "createdAt": 0, "at": 0},
+      "settings": {"goalMinutes": 15, "at": 0}
+    }
+
+合并原则（对应「两端都有进度、资源删了统计不能丢」）：
+  * 时长按「设备分片」存，同一设备重复上报取最大值（幂等），聚合时求和；
+  * 完成记录取并集、完成时间取更早的，永不因为另一端没学过就抹掉；
+  * 播放位置按 posAt 最新者胜；
+  * 收藏 / 播单 / 条目删除用墓碑（deletedAt），按 at 最新者胜；
+  * 计划参数（含 units / removed）整组按 at 最新者胜，但 done 永远并集，
+    skipped 逐条按 at 胜（跳过与撤销都要能传播），删除课程不会丢历史。
+"""
+from __future__ import annotations
+
+import copy
+import json
+import os
+import time
+from pathlib import Path
+
+VERSION = 1
+
+
+def _now_ms() -> int:
+    return int(time.time() * 1000)
+
+
+def _int(v, default: int = 0) -> int:
+    try:
+        return int(v)
+    except (TypeError, ValueError):
+        return default
+
+
+def _dict(v) -> dict:
+    return v if isinstance(v, dict) else {}
+
+
+def _plan_ids(v) -> list:
+    """计划里的 id 列表（目前只有 removed）：只留非空字符串，其余一律丢。
+
+    为什么比 units 收得紧：removed 的语义是「这个单元不再排进每日任务，但仍在
+    units 里占位」。混进数字或空串，客户端会把一个根本不存在的单元当成已移出，
+    排期就会算错；脏数据宁可丢掉（回到「未移出」），也不能凭空多移出一个单元。
+    """
+    if not isinstance(v, (list, tuple)):
+        return []
+    return [x for x in v if isinstance(x, str) and x]
+
+
+def _skip_entry(v) -> dict | None:
+    """跳过的单条记录：at 用于逐条 LWW，on=False 表示这条跳过已被撤销。
+
+    返回 None 表示这条脏到没法用（不是对象），调用方直接丢弃整条；
+    缺 on 时补 False（当作「未跳过」），宁可少跳也不错跳 —— 撤销本身就是
+    on=False，靠默认值把任务误标成跳过比漏跳更难恢复。
+    """
+    if not isinstance(v, dict):
+        return None
+    return {"at": _int(v.get("at")), "on": bool(v.get("on"))}
+
+
+def empty() -> dict:
+    return {
+        "version": VERSION,
+        "updatedAt": 0,
+        "devices": {},
+        "days": {},
+        "units": {},
+        "last": {"courseId": "", "unitId": "", "seg": 0, "at": 0},
+        "favorites": {},
+        "playlists": {},
+        "plan": None,
+        "settings": {},
+    }
+
+
+def path_of(cfg) -> Path:
+    return Path(cfg.data) / "progress.json"
+
+
+def load(cfg) -> dict:
+    p = path_of(cfg)
+    try:
+        raw = json.loads(p.read_text(encoding="utf-8-sig"))
+    except Exception:
+        return empty()
+    return _doc(raw)
+
+
+def _doc(raw) -> dict:
+    """把任意历史形状补成完整文档，缺字段补默认值，脏数据丢掉。"""
+    out = empty()
+    raw = _dict(raw)
+    out["version"] = _int(raw.get("version"), VERSION) or VERSION
+    out["updatedAt"] = _int(raw.get("updatedAt"))
+    out["devices"] = {str(k): _dict(v) for k, v in _dict(raw.get("devices")).items()}
+
+    days = {}
+    for date, per in _dict(raw.get("days")).items():
+        if not isinstance(per, dict):
+            continue
+        kept = {str(d): _int(s) for d, s in per.items() if _int(s) > 0}
+        if kept:
+            days[str(date)] = kept
+    out["days"] = days
+
+    units = {}
+    for key, u in _dict(raw.get("units")).items():
+        u = _dict(u)
+        done_at = _int(u.get("doneAt"))
+        units[str(key)] = {
+            "seg": _int(u.get("seg")),
+            "posMs": _int(u.get("posMs") or u.get("pos")),
+            "posAt": _int(u.get("posAt")),
+            "done": bool(u.get("done")) or done_at > 0,
+            "doneAt": done_at,
+            "seconds": {str(d): _int(s) for d, s in _dict(u.get("seconds")).items()},
+        }
+    out["units"] = units
+
+    last = _dict(raw.get("last"))
+    out["last"] = {
+        "courseId": str(last.get("courseId") or ""),
+        "unitId": str(last.get("unitId") or ""),
+        "seg": _int(last.get("seg")),
+        "at": _int(last.get("at")),
+    }
+
+    out["favorites"] = {
+        str(k): _item(v) for k, v in _dict(raw.get("favorites")).items()
+    }
+
+    playlists = {}
+    for pid, p in _dict(raw.get("playlists")).items():
+        p = _dict(p)
+        playlists[str(pid)] = {
+            "name": str(p.get("name") or p.get("title") or ""),
+            "at": _int(p.get("at") or p.get("updatedAt")),
+            "deletedAt": _int(p.get("deletedAt")),
+            "refs": {str(k): _item(v) for k, v in _dict(p.get("refs")).items()},
+        }
+    out["playlists"] = playlists
+
+    plan = raw.get("plan")
+    if isinstance(plan, dict):
+        if plan.get("cleared"):
+            out["plan"] = {"cleared": True, "at": _int(plan.get("at"))}
+        else:
+            skipped = {}
+            for key, entry in _dict(plan.get("skipped")).items():
+                entry = _skip_entry(entry)
+                if entry is not None:
+                    skipped[str(key)] = entry
+            out["plan"] = {
+                "startDate": str(plan.get("startDate") or ""),
+                "dailyNew": _int(plan.get("dailyNew"), 3) or 3,
+                "intervals": [_int(x) for x in (plan.get("intervals") or []) if _int(x) > 0],
+                "maxDaily": _int(plan.get("maxDaily"), 12) or 12,
+                "units": [str(x) for x in (plan.get("units") or []) if str(x)],
+                # 旧文档没有 removed / skipped：补成空值即可，客户端按「没有移出、
+                # 没有跳过」处理，不会因为缺字段而崩。
+                "removed": _plan_ids(plan.get("removed")),
+                "done": {str(k): _int(v) for k, v in _dict(plan.get("done")).items()},
+                "skipped": skipped,
+                "createdAt": _int(plan.get("createdAt")),
+                "at": _int(plan.get("at")),
+            }
+
+    settings = _dict(raw.get("settings"))
+    if settings:
+        out["settings"] = {
+            "goalMinutes": _int(settings.get("goalMinutes"), 15) or 15,
+            "at": _int(settings.get("at")),
+        }
+    return out
+
+
+def _item(v) -> dict:
+    """收藏 / 播单条目：保留来源与文案，at 用于 LWW，deletedAt 非零即墓碑。"""
+    v = _dict(v)
+    return {
+        "cid": str(v.get("cid") or v.get("c") or ""),
+        "uid": str(v.get("uid") or v.get("u") or ""),
+        "seg": _int(v.get("seg"), -1) if v.get("seg") is not None else _int(v.get("s"), -1),
+        "title": str(v.get("title") or ""),
+        "en": str(v.get("en") or ""),
+        "zh": str(v.get("zh") or ""),
+        "at": _int(v.get("at")),
+        "deletedAt": _int(v.get("deletedAt")),
+    }
+
+
+def merge(base: dict, incoming: dict, device: dict | None = None) -> dict:
+    """把 incoming 合并进 base，返回新文档。incoming 与 base 同形状。"""
+    out = copy.deepcopy(_doc(base))
+    inc = _doc(incoming)
+    now = _now_ms()
+
+    # 设备清单：保留最后一次同步时间与人类可读名字
+    devices = out.setdefault("devices", {})
+    for did, info in (inc.get("devices") or {}).items():
+        devices[did] = {**(_dict(devices.get(did))), **_dict(info)}
+    if device and device.get("id"):
+        did = str(device["id"])
+        prev = _dict(devices.get(did))
+        devices[did] = {
+            "name": str(device.get("name") or prev.get("name") or did),
+            "lastSync": now,
+        }
+
+    # 每日时长：同一设备取最大值，避免重传叠加；跨设备求和交给客户端
+    days = out.setdefault("days", {})
+    for date, per in (inc.get("days") or {}).items():
+        cur = _dict(days.get(date))
+        for did, sec in _dict(per).items():
+            sec = _int(sec)
+            if sec > 0:
+                cur[did] = max(_int(cur.get(did)), sec)
+        if cur:
+            days[date] = cur
+
+    # 单元进度：位置 LWW，完成时间取最早，时长按设备取最大值
+    units = out.setdefault("units", {})
+    for key, u in (inc.get("units") or {}).items():
+        u = _dict(u)
+        cur = _dict(units.get(key))
+        if not cur:
+            # 新条目补齐默认键，保证「首次合并」与「再次合并」产出的文档同形
+            cur = {"seg": 0, "posMs": 0, "posAt": 0,
+                   "done": False, "doneAt": 0, "seconds": {}}
+        pos_at = _int(u.get("posAt"))
+        if pos_at >= _int(cur.get("posAt")):
+            cur["posMs"] = _int(u.get("posMs"))
+            cur["seg"] = _int(u.get("seg"))
+            cur["posAt"] = pos_at
+        done = _int(u.get("doneAt"))
+        if u.get("done") or done > 0:
+            cur["done"] = True
+        if done > 0:
+            prev_done = _int(cur.get("doneAt"))
+            cur["doneAt"] = done if prev_done <= 0 else min(prev_done, done)
+        seconds = _dict(cur.get("seconds"))
+        for did, sec in _dict(u.get("seconds")).items():
+            sec = _int(sec)
+            if sec > 0:
+                seconds[did] = max(_int(seconds.get(did)), sec)
+        cur["seconds"] = seconds
+        units[key] = cur
+
+    # 上次播放位置
+    inc_last = _dict(inc.get("last"))
+    if _int(inc_last.get("at")) >= _int(_dict(out.get("last")).get("at")):
+        out["last"] = {
+            "courseId": str(inc_last.get("courseId") or ""),
+            "unitId": str(inc_last.get("unitId") or ""),
+            "seg": _int(inc_last.get("seg")),
+            "at": _int(inc_last.get("at")),
+        }
+
+    # 收藏：逐条 LWW
+    favs = out.setdefault("favorites", {})
+    for key, item in (inc.get("favorites") or {}).items():
+        item = _item(item)
+        cur = _dict(favs.get(key))
+        if not cur or item["at"] >= _int(cur.get("at")):
+            favs[key] = item
+
+    # 播单：列表级 LWW + 条目级 LWW，删除靠 deletedAt 传播
+    lists = out.setdefault("playlists", {})
+    for pid, p in (inc.get("playlists") or {}).items():
+        p = _dict(p)
+        cur = _dict(lists.get(pid))
+        if _int(p.get("at")) >= _int(cur.get("at")):
+            base_refs = _dict(cur.get("refs"))
+            for key, item in _dict(p.get("refs")).items():
+                item = _item(item)
+                old = _dict(base_refs.get(key))
+                if not old or _int(item.get("at")) >= _int(old.get("at")):
+                    base_refs[key] = item
+            lists[pid] = {
+                "name": str(p.get("name") or cur.get("name") or ""),
+                "at": _int(p.get("at")),
+                "deletedAt": _int(p.get("deletedAt")),
+                "refs": base_refs,
+            }
+        else:
+            base_refs = _dict(cur.get("refs"))
+            for key, item in _dict(p.get("refs")).items():
+                item = _item(item)
+                old = _dict(base_refs.get(key))
+                if not old or _int(item.get("at")) >= _int(old.get("at")):
+                    base_refs[key] = item
+            cur["refs"] = base_refs
+            lists[pid] = cur
+
+    # 计划：参数组整体 LWW，done 永远并集，skipped 逐条 LWW
+    inc_plan = inc.get("plan")
+    cur_plan = out.get("plan")
+    if isinstance(inc_plan, dict) and inc_plan.get("cleared"):
+        # 清空计划：按时间 LWW，但不会影响已有的完成历史
+        if not isinstance(cur_plan, dict) or _int(inc_plan.get("at")) >= _int(cur_plan.get("at")):
+            out["plan"] = None
+    elif isinstance(inc_plan, dict):
+        if not isinstance(cur_plan, dict):
+            out["plan"] = inc_plan
+        else:
+            # 参数组（startDate / dailyNew / intervals / maxDaily / units / removed）
+            # 必须整组取 at 较大的一端，不能分开合并：units 和 removed 是同一份排期
+            # 的两面，分开取会拼出「units 来自 A、removed 来自 B」的自相矛盾组合
+            # （比如 removed 里出现 units 中根本不存在的单元）。
+            # 代价（有意接受）：传老形状的一端 at 更新时，它那份「没有 removed」
+            # 会把服务端已有的 removed 抹成空 —— 整组 LWW 就是这个取舍，不做特殊兼容；
+            # skipped 不受影响，它走下面的逐条合并。
+            params = inc_plan if _int(inc_plan.get("at")) >= _int(cur_plan.get("at")) else cur_plan
+            done = dict(_dict(cur_plan.get("done")))
+            for key, ts in _dict(inc_plan.get("done")).items():
+                ts = _int(ts)
+                old = _int(done.get(key))
+                done[key] = ts if old <= 0 else (min(old, ts) if ts > 0 else old)
+            # skipped 逐条比 at，而不是看 on：跳过（on=True）和撤销（on=False）都是
+            # 一次写操作，只比 on 会让「撤销」永远输给「跳过」，撤销就传播不回去。
+            # 只有一端有这条时直接收下，另一端没有不等于「没跳过」。
+            # at 相等时取 incoming，与本文件其它 LWW 的取舍保持一致。
+            skipped = dict(_dict(cur_plan.get("skipped")))
+            for key, entry in _dict(inc_plan.get("skipped")).items():
+                entry = _skip_entry(entry)
+                if entry is None:
+                    continue
+                old = _dict(skipped.get(key))
+                if not old or entry["at"] >= _int(old.get("at")):
+                    skipped[key] = entry
+            merged_plan = {
+                "startDate": str(params.get("startDate") or ""),
+                "dailyNew": _int(params.get("dailyNew"), 3) or 3,
+                "intervals": [_int(x) for x in (params.get("intervals") or []) if _int(x) > 0],
+                "maxDaily": _int(params.get("maxDaily"), 12) or 12,
+                "units": [str(x) for x in (params.get("units") or []) if str(x)],
+                "removed": _plan_ids(params.get("removed")),
+                "createdAt": _int(params.get("createdAt")),
+                "at": _int(params.get("at")),
+                "done": done,
+                "skipped": skipped,
+            }
+            out["plan"] = merged_plan
+
+    # 设置（目前只同步每日目标分钟数）：LWW
+    inc_settings = _dict(inc.get("settings"))
+    if inc_settings:
+        cur_settings = _dict(out.get("settings"))
+        if _int(inc_settings.get("at")) >= _int(cur_settings.get("at")):
+            out["settings"] = {
+                "goalMinutes": _int(inc_settings.get("goalMinutes"), 15) or 15,
+                "at": _int(inc_settings.get("at")),
+            }
+
+    out["version"] = VERSION
+    out["updatedAt"] = now
+    return out
+
+
+def merge_save(cfg, incoming: dict, device: dict | None = None) -> dict:
+    """读取磁盘文档 → 合并 → 原子写回 → 返回合并结果。"""
+    merged = merge(load(cfg), incoming, device)
+    p = path_of(cfg)
+    p.parent.mkdir(parents=True, exist_ok=True)
+    tmp = p.with_name(p.name + ".tmp")
+    tmp.write_text(json.dumps(merged, ensure_ascii=False, indent=2) + "\n",
+                   encoding="utf-8")
+    os.replace(tmp, p)
+    return merged
+
+
+def summary(doc: dict) -> dict:
+    """给管理台 / 状态条用的聚合视图。"""
+    days = _dict(doc.get("days"))
+    total = 0
+    for per in days.values():
+        total += sum(_int(v) for v in _dict(per).values())
+    units = _dict(doc.get("units"))
+    done = sum(1 for u in units.values()
+               if _dict(u).get("done") or _int(_dict(u).get("doneAt")) > 0)
+    last = _dict(doc.get("last"))
+    return {
+        "totalSeconds": total,
+        "unitCount": len(units),
+        "doneCount": done,
+        "lastCourseId": str(last.get("courseId") or ""),
+        "lastUnitId": str(last.get("unitId") or ""),
+        "devices": list(_dict(doc.get("devices")).keys()),
+        "updatedAt": _int(doc.get("updatedAt")),
+    }

@@ -1,0 +1,186 @@
+/* 源站底栏样式：按 VLL 证据包 app.css 的 .learn-control-dock 规则逐条移植 */
+#view-study {
+  --lp-page-bg: var(--bg);
+  --lp-panel-bg: var(--panel);
+  --lp-panel-bg-soft: var(--panel);
+  --lp-panel-bg-solid: var(--panel);
+  --lp-panel-bg-soft-solid: var(--panel);
+  --lp-text: var(--tx);
+  --lp-text-secondary: var(--tx2);
+  --lp-text-muted: var(--tx3);
+  --lp-accent: var(--a);
+  --lp-accent-strong: var(--a2);
+  --lp-accent-soft: var(--a-soft);
+  --lp-accent-contrast: #fff;
+  --lp-border: var(--line);
+  --lp-progress-track: var(--line2);
+  --lp-progress-fill: var(--a);
+  --lp-progress-ab-range: color-mix(in srgb, var(--warn) 16%, transparent);
+  --lp-progress-ab-played: var(--warn);
+  --lp-progress-ab-marker: var(--warn);
+  --lp-shadow-sm: var(--sh-sm);
+  --lp-success: var(--ok);
+  --lp-warning: var(--a);
+  --lp-danger: var(--warn);
+  --lp-font-body: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Microsoft YaHei', sans-serif;
+}
+#view-study .learn-control-dock {
+  --dock-progress-gap:9px; --dock-progress-height:14px;
+  --dock-progress-track-height:4px; --dock-progress-thumb-size:12px;
+  --dock-btn-bg:color-mix(in srgb,var(--lp-panel-bg-soft) 92%,white 8%);
+  --dock-btn-text:var(--lp-text-secondary);
+  --dock-btn-active-bg:linear-gradient(135deg,var(--lp-accent),var(--lp-accent-strong));
+  --dock-btn-active-text:var(--lp-accent-contrast,#fff);
+  --dock-btn-active-shadow:0 8px 20px color-mix(in srgb,var(--lp-accent) 30%,transparent),0 2px 6px color-mix(in srgb,var(--lp-accent) 18%,transparent);
+  position:relative; z-index:40; margin:0 10px 10px;
+  border:1px solid var(--lp-border);
+  border-radius:20px; background:color-mix(in srgb,var(--lp-panel-bg) 92%,var(--lp-page-bg));
+  -webkit-backdrop-filter:blur(18px); backdrop-filter:blur(18px); overflow:visible;
+  flex:0 0 auto; width:auto; max-width:none; box-shadow:var(--lp-shadow-sm); padding:0;
+}
+#view-study .learn-control-dock__progress {
+  position:relative; height:var(--dock-progress-height);
+  margin-top:var(--dock-progress-gap); cursor:pointer; touch-action:none; outline:none;
+}
+#view-study .learn-control-dock__progress-track {
+  position:absolute; inset:50% 0 auto; height:var(--dock-progress-track-height);
+  transform:translateY(-50%); border-radius:999px; background:var(--lp-progress-track);
+}
+#view-study .learn-control-dock__progress-fill {
+  position:absolute; left:0; top:50%; width:0; height:var(--dock-progress-track-height);
+  transform:translateY(-50%); border-radius:inherit; background:var(--lp-progress-fill); z-index:1;
+}
+#view-study .learn-control-dock__progress-ab,
+#view-study .learn-control-dock__progress-ab-played {
+  position:absolute; top:50%; width:0; height:var(--dock-progress-track-height);
+  transform:translateY(-50%); border-radius:inherit; pointer-events:none; z-index:2;
+}
+#view-study .learn-control-dock__progress-ab { background:var(--lp-progress-ab-range); }
+#view-study .learn-control-dock__progress-ab-played { background:var(--lp-progress-ab-played); }
+#view-study .learn-control-dock__ab-marker {
+  position:absolute; top:50%; width:14px; height:14px; padding:0;
+  display:flex; align-items:center; justify-content:center;
+  transform:translate(-50%,-50%); border:1px solid var(--lp-panel-bg); border-radius:4px;
+  background:var(--lp-progress-ab-marker); color:#fff; font:700 8px/1 var(--lp-font-body);
+  pointer-events:none; z-index:4;
+}
+#view-study .learn-control-dock__progress-thumb {
+  position:absolute; left:0; top:50%; width:var(--dock-progress-thumb-size);
+  height:var(--dock-progress-thumb-size); z-index:3;
+  border:2px solid color-mix(in srgb,var(--lp-panel-bg) 78%,white 22%);
+  border-radius:999px; background:color-mix(in srgb,var(--lp-accent-strong) 68%,white 32%);
+  box-shadow:0 4px 12px color-mix(in srgb,var(--lp-accent) 24%,transparent),0 0 0 1px color-mix(in srgb,var(--lp-accent) 16%,transparent);
+  transform:translate(-50%,-50%); transition:transform .16s ease,box-shadow .16s ease;
+}
+#view-study .learn-control-dock__progress > #seek { z-index:5; }
+#view-study .learn-control-dock__progress:hover .learn-control-dock__progress-thumb,
+#view-study .learn-control-dock__progress.scrubbing .learn-control-dock__progress-thumb {
+  transform:translate(-50%,-50%) scale(1.08);
+}
+#view-study .learn-control-dock__progress.scrubbing .learn-control-dock__progress-thumb {
+  box-shadow:0 4px 14px color-mix(in srgb,var(--lp-accent) 34%,transparent),0 0 0 3px color-mix(in srgb,var(--lp-accent) 24%,transparent);
+  transition:none;
+}
+#view-study .learn-control-dock__meta {
+  display:flex; align-items:center; justify-content:space-between; gap:12px; padding:10px 14px 0;
+}
+#view-study .learn-control-dock__meta-trailing { display:flex; align-items:center; gap:10px; }
+#view-study .learn-control-dock__time {
+  display:flex; align-items:baseline; gap:6px; color:var(--lp-text-secondary);
+  font:600 12px/1 var(--lp-font-body);
+}
+#view-study .learn-control-dock__time strong { color:var(--lp-text); font-size:15px; }
+#view-study .learn-control-dock__rate { color:var(--lp-text-muted); font:700 11px/1 var(--lp-font-body); }
+#view-study .dock-chapter-btn {
+  max-width:240px; padding:5px 10px; border:1px solid var(--lp-border); border-radius:999px;
+  display:inline-flex; align-items:center; gap:6px; overflow:hidden;
+  background:color-mix(in srgb,var(--lp-accent-soft) 70%,transparent);
+  color:var(--lp-accent-strong); font:600 11px/1.2 var(--lp-font-body); cursor:pointer;
+}
+#view-study .dock-chapter-btn[hidden] { display:none; }
+#view-study .dock-chapter-btn:hover { border-color:var(--lp-accent); }
+#view-study .dock-chapter-btn #chapter-current {
+  overflow:hidden; text-overflow:ellipsis; white-space:nowrap;
+}
+#view-study .dock-chapter-icon { font-size:12px; }
+#view-study .learn-control-dock__actions {
+  display:flex; align-items:center; justify-content:center; gap:clamp(10px,1.4vw,16px);
+  min-height:75px; padding:8px 12px;
+}
+#view-study .learn-control-dock__group { display:flex; align-items:flex-start; justify-content:center; gap:8px; }
+#view-study .learn-control-dock__divider {
+  width:1px; height:38px; flex:0 0 auto;
+  background:color-mix(in srgb,var(--lp-accent) 18%,var(--lp-border)); opacity:.92;
+}
+#view-study .control-item {
+  display:flex; flex-direction:column; align-items:center; gap:4px; min-width:52px;
+}
+#view-study .control-item--play { min-width:60px; }
+#view-study .dock-control-btn {
+  position:relative; width:36px; height:36px; padding:0; border:0; border-radius:999px;
+  display:inline-flex; align-items:center; justify-content:center;
+  background:var(--dock-btn-bg); color:var(--dock-btn-text);
+  box-shadow:var(--lp-shadow-sm); cursor:pointer;
+  transition:background .18s ease,color .18s ease,box-shadow .18s ease,transform .18s ease;
+}
+#view-study .control-item--play .dock-control-btn {
+  width:42px; height:42px; background:var(--dock-btn-active-bg);
+  color:var(--dock-btn-active-text); box-shadow:var(--dock-btn-active-shadow);
+}
+#view-study .dock-control-btn svg { width:16px; height:16px; }
+#view-study .control-item--play .dock-control-btn svg { width:18px; height:18px; }
+#view-study .dock-control-btn.btn-gray {
+  background:color-mix(in srgb,var(--lp-panel-bg-soft) 92%,transparent);
+  color:var(--dock-btn-text);
+}
+#view-study .dock-control-btn.btn-blue,
+#view-study .dock-control-btn.is-active,
+#view-study .dock-control-btn.on { background:var(--dock-btn-active-bg); color:var(--dock-btn-active-text); box-shadow:var(--dock-btn-active-shadow); }
+#view-study .dock-control-btn.pending {
+  background:color-mix(in srgb,var(--lp-accent) 18%,var(--lp-panel-bg));
+  color:var(--lp-accent-strong);
+  box-shadow:0 0 0 2px color-mix(in srgb,var(--lp-accent) 42%,transparent),var(--lp-shadow-sm);
+}
+#view-study .dock-control-btn:disabled { opacity:.45; }
+#view-study .dock-control-label {
+  color:var(--lp-text-secondary); font:600 10px/1 var(--lp-font-body);
+  text-align:center; white-space:nowrap;
+}
+#view-study .text-icon { font:700 11px/1 var(--lp-font-body); }
+#view-study .speed-text { font-size:10px; }
+@media (max-width:1200px) {
+  #view-study .learn-control-dock__actions { gap:8px; padding-inline:8px; }
+  #view-study .learn-control-dock__group { gap:4px; }
+  #view-study .control-item { min-width:44px; }
+  #view-study .control-item--play { min-width:52px; }
+}
+@media (max-width:960px) {
+  #view-study .learn-control-dock__actions--wide {
+    display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
+    align-items:start; justify-content:normal; gap:8px; padding:4px 8px 8px;
+  }
+  #view-study .learn-control-dock__actions--wide::-webkit-scrollbar { display:none; }
+  #view-study .learn-control-dock__group { min-width:0; }
+  #view-study .learn-control-dock__group:not(.learn-control-dock__group--center) {
+    justify-content:flex-start; overflow-x:auto; overflow-y:hidden; scrollbar-width:none;
+    -webkit-mask-image:none; mask-image:none;
+  }
+  #view-study .learn-control-dock__group:not(.learn-control-dock__group--center)::-webkit-scrollbar { display:none; }
+  #view-study .learn-control-dock__group:not(.learn-control-dock__group--center) .control-item { flex:0 0 auto; }
+  #view-study .learn-control-dock__group--center { justify-content:center; overflow:visible; }
+  #view-study .learn-control-dock__divider { display:none; }
+}
+@media (max-height:700px) {
+  #view-study .learn-control-dock {
+    --dock-progress-gap:4px; --dock-progress-height:10px; margin-bottom:6px;
+  }
+  #view-study .learn-control-dock__meta { padding:4px 10px 0; }
+  #view-study .learn-control-dock__meta-trailing { gap:6px; }
+  #view-study .learn-control-dock__actions--wide { min-height:58px; padding:2px 6px 4px; }
+  #view-study .learn-control-dock__group { gap:2px; }
+  #view-study .control-item { min-width:40px; gap:2px; }
+  #view-study .control-item--play { min-width:48px; }
+  #view-study .dock-control-btn { width:32px; height:32px; }
+  #view-study .control-item--play .dock-control-btn { width:38px; height:38px; }
+  #view-study .dock-control-label { font-size:9px; }
+}

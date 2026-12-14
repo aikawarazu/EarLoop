@@ -1,0 +1,21 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "lrcstudio"
+version = "0.2.0"
+description = "LRC Studio engine: timeline, alignment, AI polish and course-pack export"
+requires-python = ">=3.10"
+dependencies = []
+
+[project.optional-dependencies]
+whisper = ["faster-whisper>=1.0"]
+funasr = ["funasr", "torch", "torchaudio", "modelscope"]
+desktop = ["pywebview>=5"]
+
+[tool.setuptools.packages.find]
+include = ["lrcstudio*"]
+
+[tool.setuptools.package-data]
+lrcstudio = ["web/*", "web/**/*"]

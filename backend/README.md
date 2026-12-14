@@ -1,0 +1,165 @@
+# Lingua Hub
+
+资源中心后端：一个进程同时提供管理台、资源库 API、旧静态站兼容接口，以及挂载在 `/studio/` 的 LRC Studio。
+
+## 运行
+
+```bat
+python backend\run.py --port 31366
+```
+
+- 管理台：`http://127.0.0.1:31366/admin/`
+- 编辑器：`http://127.0.0.1:31366/studio/`
+- 资源库：`http://127.0.0.1:31366/api/v1/library`
+- 旧清单：`http://127.0.0.1:31366/index.json`
+
+默认数据目录是仓库根下的 `data/`，可用 `--data` 指定；`--no-mdns` 关闭 mDNS。
+`lingua-android/startSync.bat` 只启动本服务。
+
+## 产品配置（与内容无关）
+
+仓库根的 `lingua.config.json` 只描述部署，不含任何教材：
+
+- `profile: dev`（默认）：资源与个人都在局域网，管理台 / 编辑器 / 计划 / 播单全开。
+- `profile: public`：资源走公开静态站，个人数据仍在局域网 Hub，可关闭管理台 / 编辑器。
+- `resourceBase` = 公开资源地址；`personalBase` = 个人数据权威（本机 Hub，默认 31366）。
+- 覆盖顺序：启动参数 `--config` / `--profile` → 环境变量 `LINGUA_CONFIG` / `LINGUA_PROFILE` → 配置文件 → 内置默认值。
+- `/api/v1/health` 回显当前 `profile` / `site` / `features`，供客户端读取运行时配置。
+
+内容无关 CLI：
+
+```bat
+python tools/lingua.py config
+python tools/lingua.py config --profile public
+python tools/lingua.py manifest --sid <id> --out dist/site
+python tools/lingua.py check
+python tools/lingua.py init
+```
+
+`manifest` 生成资源包清单（语义化版本 + rev + 逐文件 sha256），不复制媒体、不解释内容。
+发布到公网前必须跑 `python backend/check_audio.py --fix`，只发布 `.exact.m4a` / MP4 / WAV。
+详见 `docs/architecture/data-planes.md` 与 `docs/resource-package.md`。
+
+## 旧入口（已收敛）
+
+- `lingua-android/tools/webserve/serve.py`：兼容薄壳，只把旧参数翻译成 Hub 参数后调用 `backend/run.py`。`--dir` / `--series-dir` → `--root`，`--app-dir` → `--app`，`--auto` 使用 Hub 默认历史目录；`--name` / `--mdns-ip` / `--log-dir` 已忽略。
+- `/` 默认 302 到 `/web/`（学习页）；顶栏「管理台」按钮和旧书签 `/ui` 进入 `/admin/`。
+- 旧根级文件 URL（如 `/课程包.zip`）改为 `/legacy/<序号>/课程包.zip`；`/ui` 302 到 `/admin/`。
+- `lingua-sync/server.py`：已停用（原 8788），运行时只打印迁移提示，不再监听端口。
+
+## 目录
+
+```
+backend/
+  run.py                入口（参数、mDNS、打印局域网地址）
+  hub/
+    config.py           路径与参数
+    http.py             HTTP 外壳：服务对象、后台任务、统一分发与响应
+    routes.py           URL → 动作的声明式路由表（唯一路由真相）
+    router.py           路由匹配器（方法 + 全匹配正则）
+    api_v1.py           /api/v1/* 业务动作
+    api_legacy.py       旧接口、PWA 兼容、旧版上传
+    site.py             页面与静态资源（/admin /studio /web /library /app /legacy）
+    studio_api.py       /studio-api/*（方法调用、媒体流、SSE）
+    transport.py        路径安全、Range 文件发送、课程包读取
+    importer.py         课程包导入（zip / course.json）
+    store.py            文件即真相：series.json + episodes/*.json
+    pack.py             course.json / index.json / zip 导出
+    langstu.py          Langstu index.json / course.json 导入器
+    ai_ops.py           一键纠错与一键丰富（复用 lrcstudio.engine）
+    ads.py              AI 识别广告 + ffmpeg 剪辑 + 字幕/教材时间轴重排
+    progress.py         学习进度合并（设备分片 / LWW / 墓碑）
+    admin/              管理台（原生 HTML/CSS/JS，零构建）
+  tests/                存储与 API 测试
+data/
+  courses/<sid>/
+    series.json
+    episodes/<uid>.json
+    media/<tid>.<sha8>.<ext>
+    subtitles/<uid>.<pid>.v<n>.<sha8>.lrc
+    content/<uid>.json
+  inbox/ imports/ trash/ cache/
+```
+
+## 主要接口
+
+| 方法 | 路径 | 用途 |
+|---|---|---|
+| GET | `/api/v1/library` | 系列清单 + 库 revision |
+| POST | `/api/v1/series` | 新建系列，可带 `files` |
+| GET/PATCH/DELETE | `/api/v1/series/{sid}` | 系列详情 / 改名 / 删除到回收站 |
+| POST | `/api/v1/series/{sid}/units` | 按同名音频+字幕建单元 |
+| GET/PATCH/DELETE | `/api/v1/series/{sid}/units/{uid}` | 单元详情 / 修改 / 删除 |
+| POST/DELETE | `.../units/{uid}/tracks` | 增删音视频轨 |
+| GET/POST | `.../units/{uid}/subtitles` | 字幕包与句子 |
+| POST | `.../subtitles/{pid}/fix` | 规则 / AI / 两者纠错 |
+| POST | `.../enrich` | 译文、词表、短语、语法、题、测验、摘要；默认先纠错 |
+| POST | `.../units/{uid}/ads` | 识别 / 剪辑广告：`apply:false` 预览，`true` 剪辑；`kinds` 过滤类型 |
+| POST | `/api/v1/series/{sid}/batch` | 全课纠错 / 生成教材（默认含纠错）/ 去广告，返回后台任务 ID |
+| GET | `/api/v1/jobs` | 后台任务列表（进度、ETA、结果） |
+| GET | `/api/v1/jobs/{jobId}` | 查询全课任务进度与汇总 |
+| GET | `/api/v1/ai/config`、`/api/v1/ai/models` | AI 配置 / 可选模型列表 |
+| GET | `/api/v1/series/{sid}/units/{uid}/paths` | 给 Studio 的本地媒体/字幕路径 |
+| GET | `/api/v1/course/{sid}.json` | langstu 兼容课程包（媒体绝对 URL） |
+| GET | `/api/v1/export/{sid}.zip` | 按需生成 zip |
+| GET | `/api/v1/manifest/{sid}` | 文件清单 + revision |
+| POST | `/api/v1/import` | 上传 zip / course.json 后入库 |
+| POST | `/api/v1/import/langstu` | 导入 Langstu 清单 / 课程包：`url` 或 `fileId`，可选 `downloadMedia`/`albums` |
+| GET | `/api/library`、`/api/series/{sid}`、`/api/episode/{sid}/{uid}`、`/api/sync` | PWA 兼容 |
+| GET | `/index.json`、`/api/courses` | APK / 旧站清单（含 per-series `rev`） |
+| GET | `/api/app/version` | APK 自更新：读 `assembleRelease` 生成的 `version.json` |
+| GET | `/app/<apk>` | APK 下载（Range） |
+| GET | `/library/{sid}/...` | 媒体 Range、海报、字幕、内容 |
+| POST | `/studio-api/*` | LRC Studio 的同一套服务方法 |
+
+`/api/app/version` 返回 `versionCode/versionName/path/size/sha256/notes`；如果
+缺少 `version.json`，会退回 `output-metadata.json`，再不行才报错。
+版本唯一来源是 `lingua-android/app/build.gradle.kts` 的 `versionCode/versionName`，
+`assembleRelease` 的 `writeUpdateMeta` 任务据此生成 `version.json`。APK 自己判断更新靠
+`versionCode`，改版本只改 `build.gradle.kts` 并重新打包即可。
+
+排查“App 检查不到更新”：
+
+1. 浏览器打开 `http://<电脑IP>:31366/api/app/version`，必须能看到
+   `versionCode` 和 `path`，不能只有 `version`/`url`。
+2. `versionCode` 必须大于手机已安装版本的 code（如 1.4.3=11，1.4.4=12，1.4.5=13，1.4.6=14）。
+3. `lingua-android/app/build/outputs/apk/release/version.json` 必须存在；
+   重新跑 `assembleRelease` 会生成。
+4. 改完后要重启 `backend/run.py`，旧进程不会加载新代码。
+5. 手机必须在同一 WiFi；VPN 已放行（activeNetwork 是 VPN 时也能检查）。
+
+## 纳入 Langstu 资源
+
+管理台右上角 **导入 Langstu**，可以填 Langstu 的 `index.json` URL，也可以选择本机的
+`index.json` / `course.json`。导入器会：
+
+- 读取 `albums[]`，把每个专辑建成 Hub 里的一个系列；
+- 按清单地址解析 `contentRef` 和 LRC，教材正文与字幕保存到本机；
+- 默认保留 langstu 的音频/视频外链，勾选“下载到本机”才会把媒体落盘；
+- 对 B 站 `unit.video` 外链保持原样；
+- 用 `source.langstu` 标记来源，重复导入同一来源会跳过，不生成 `nce1-2`。
+
+命令行批量导入（适合首次把 4 册一次拉下来）：
+
+```bat
+python -m backend.hub.langstu https://cdn.jsdelivr.net/gh/aikawarazu/langstu@data-v1.1.0/data/courses/index.json
+python -m backend.hub.langstu ... --download-media
+```
+
+离线时把 langstu 的 `data/courses` 目录下载到本机后，把路径换成 `...\index.json` 即可。
+国内网络访问 CDN 失败时，优先使用本地文件。
+
+## 兼容与约定
+
+- 旧接口保留：`/index.json`、`/lingua.json`、`/ui`（302 到 `/admin/`）、`/api/courses`、`/api/upload`、`/api/delete`、`/api/rescan`、`/api/subtitles`、`/api/app/version`、`/api/app/log`；`/` 现在进入学习页 `/web/`。
+- 媒体按内容寻址（`<tid>.<sha8>.<ext>`），更新资源只换指针，不覆盖正在被 Range 读取的文件。
+- APK 更新课程时按单元/轨道比较 URL 与字幕路径，只清变化项的缓存，未变媒体继续复用。
+- `course.json` 的 `kind` 是 `single` / `series`，`contentRef` 是 langstu 九块结构，`counts` 由内容计算。
+- 视频同时支持本地 `kind:"video"` 轨道与 `unit.video` 外链（B 站 embed）。
+- 局域网无账号；需要时用 `--token`（预留）加 `X-Lingua-Token`。
+
+## 测试
+
+```bat
+python -m unittest discover -s backend\tests -t .
+```

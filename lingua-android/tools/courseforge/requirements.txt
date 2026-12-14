@@ -1,0 +1,10 @@
+# CourseForge 核心（doctor / fetch 直链 / srt / vad / pack / pipeline）只用 Python 标准库，
+# 无需 pip 安装任何包；系统里需要有 ffmpeg。按后端选装下面三份之一，不要一次全装：
+#
+#   python -m pip install -r requirements-whisper.txt   # 英文素材默认后端
+#   python -m pip install -r requirements-funasr.txt    # 中文 / 中英混讲后端
+#   python -m pip install -r requirements-download.txt  # 视频站 / 播客页面下载（可选）
+#
+# 装进隔离目录（不污染系统 Python）时加 --target，并把该目录写进 LINGUA_DEPS：
+#   python -m pip install --target /path/to/deps -r requirements-whisper.txt
+#   set LINGUA_DEPS=/path/to/deps

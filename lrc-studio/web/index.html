@@ -1,0 +1,202 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>LRC Studio</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+
+  <header id="topbar">
+    <div class="brand">LRC<b>Studio</b></div>
+
+    <div class="tb-group">
+      <button class="btn primary" data-act="add-audio" title="音频、视频都行。视频会自动提取音轨；同名字幕文件可以一起选">导入音视频</button>
+      <button class="btn" data-act="import-sub" title="已经有现成的 LRC / SRT / VTT 字幕">导入字幕</button>
+      <button class="btn" data-act="ai-open" title="用本地大模型清洗、纠错、重新分段">AI 解析</button>
+      <button class="btn" id="btn-enrich" data-act="ai-enrich" title="生成译文、词表、短语、语法、理解题、测验与摘要；打包时写入 content/">AI 丰富</button>
+      <label class="chk" title="勾选后 AI 会覆盖字幕里的中文译文"><input type="checkbox" id="enrich-zh"> 写回译文</label>
+      <button class="btn ghost sm" id="btn-enrich-cancel" data-act="enrich-cancel" hidden>取消丰富</button>
+      <button class="btn" id="btn-hub-save" data-act="hub-save" hidden
+              title="把当前字幕与内容写回资源中心">保存到资源中心</button>
+    </div>
+
+    <div class="tb-group">
+      <span class="lbl">字幕来源</span>
+      <select id="backend" class="sel"><option>载入中…</option></select>
+      <select id="model" class="sel" hidden></select>
+      <select id="funasr-model" class="sel" hidden>
+        <option value="paraformer-en">FunASR paraformer-en（英文）</option>
+        <option value="sensevoice">FunASR SenseVoice</option>
+        <option value="paraformer-zh">FunASR paraformer-zh</option>
+      </select>
+      <label class="chk sm" id="funasr-speaker-wrap" hidden title="用 cam++ 区分说话人">
+        <input type="checkbox" id="funasr-speaker" checked> 话者分离</label>
+      <select id="lang" class="sel" hidden>
+        <option value="">语言自动</option>
+        <option value="en">英语</option>
+        <option value="zh">中文</option>
+      </select>
+      <button class="btn accent" data-act="run-align" id="btn-align">开始</button>
+      <button class="btn ghost" data-act="cancel-align" id="btn-cancel" hidden>取消</button>
+    </div>
+
+    <div class="tb-group right">
+      <button class="btn ghost sm" data-act="reveal-out">输出目录</button>
+      <span id="env-hint" class="hint"></span>
+    </div>
+  </header>
+
+  <main>
+    <aside id="left">
+      <div class="panel-title">素材 <span id="unit-count" class="badge">0</span></div>
+      <div id="unit-list" class="unit-list">
+        <div class="empty">还没有素材。<br>点左上角「导入音视频」。</div>
+      </div>
+      <div class="left-foot">音视频只在本机读取，不上传。</div>
+    </aside>
+
+    <section id="center">
+      <div id="wave-wrap">
+        <canvas id="wave"></canvas>
+        <div id="wave-empty" class="wave-empty">导入一段音频或视频后，这里显示波形</div>
+      </div>
+
+      <div id="transport">
+        <button class="btn icon" data-act="play" id="btn-play" title="空格">▶</button>
+        <span class="clock" id="time-now">00:00.0</span>
+        <span class="dim">/</span>
+        <span class="clock dim" id="time-total">00:00.0</span>
+        <span class="divider"></span>
+        <button class="btn sm" data-act="back2">-2s</button>
+        <button class="btn sm" data-act="fwd2">+2s</button>
+        <button class="btn sm accent" data-act="tap" title="Ctrl+Enter">打点</button>
+        <span class="divider"></span>
+        <button class="btn sm" data-act="merge" title="Ctrl+M">合并</button>
+        <button class="btn sm" data-act="split" title="Ctrl+K">拆句</button>
+        <button class="btn sm danger" data-act="del-row">删除</button>
+        <span class="divider"></span>
+        <select id="rate" class="sel sm" title="播放速度">
+          <option value="0.5">0.5x</option>
+          <option value="0.75">0.75x</option>
+          <option value="1" selected>1x</option>
+          <option value="1.25">1.25x</option>
+          <option value="1.5">1.5x</option>
+        </select>
+        <span class="divider"></span>
+        <span class="sel-info" id="sel-info">未选中</span>
+      </div>
+
+      <div id="row-head">
+        <span class="c-idx">#</span>
+        <span class="c-time">起点</span>
+        <span class="c-en">英文原文</span>
+        <span class="c-zh">中文</span>
+        <span class="c-dur">时长</span>
+      </div>
+      <div id="rows" class="rows">
+        <div class="empty">还没有字幕。<br>想自动生成：选「Whisper 转写（生成字幕）」再点右侧按钮。<br>已有字幕：点「导入字幕」。也可以边听边「打点」手动添加。</div>
+      </div>
+    </section>
+
+    <aside id="right">
+      <div class="panel-title">课程信息</div>
+      <label class="field"><span>标题</span><input id="m-title" class="inp" placeholder="课程标题"></label>
+      <label class="field"><span>标识</span><input id="m-id" class="inp" placeholder="自动生成"></label>
+      <label class="field"><span>语种</span><input id="m-lang" class="inp" value="en"></label>
+
+      <div class="panel-title">概览</div>
+      <div id="overview" class="overview"></div>
+
+      <div class="panel-title">内容编辑 <span id="content-badge" class="badge">0</span></div>
+      <div id="content-editor" class="content-editor">
+        <div class="empty sm">从资源中心打开单元后，可在这里直接编辑讲解、词、短语、语法和题目。</div>
+      </div>
+
+      <div class="panel-title">体检 <span id="issue-count" class="badge">0</span></div>
+      <div id="issues" class="issues">
+        <div class="empty sm">没有问题</div>
+      </div>
+
+      <div class="panel-title">导出</div>
+      <div class="exports">
+        <button class="btn sm" data-act="export-lrc">LRC</button>
+        <button class="btn sm" data-act="export-srt">SRT</button>
+        <button class="btn sm" data-act="export-vtt">VTT</button>
+      </div>
+      <button class="btn primary wide" data-act="export-pack">导出课程包</button>
+      <label class="chk sm"><input type="checkbox" id="opt-zip" checked> 同时生成 .zip</label>
+      <div id="export-out" class="export-out"></div>
+    </aside>
+  </main>
+
+  <footer id="statusbar">
+    <span id="status">就绪</span>
+    <div class="prog"><div id="prog-bar"></div></div>
+    <span id="prog-note" class="hint"></span>
+  </footer>
+</div>
+
+<audio id="audio" preload="metadata"></audio>
+<div id="toast" class="toast"></div>
+
+<div id="ai-mask" class="mask" hidden>
+  <div class="modal">
+    <div class="modal-head">
+      <b>AI 解析</b>
+      <span class="hint">清洗 · 纠错 · 补译 · 重新分段</span>
+      <button class="btn ghost sm modal-x" data-act="ai-close" title="关闭">&#10005;</button>
+    </div>
+
+    <div class="modal-body">
+      <div class="ai-row">
+        <label class="ai-field grow"><span>服务地址</span>
+          <input id="ai-url" class="inp" spellcheck="false" placeholder="http://192.168.31.38:8787">
+        </label>
+        <label class="ai-field"><span>模型</span>
+          <input id="ai-model" class="inp" list="ai-models" spellcheck="false" placeholder="hy4flash-free">
+          <datalist id="ai-models"></datalist>
+        </label>
+      </div>
+
+      <div class="ai-row">
+        <label class="ai-field grow"><span>API Key</span>
+          <input id="ai-key" class="inp" type="password" autocomplete="off" placeholder="留空则不发送">
+        </label>
+        <label class="ai-field narrow"><span>每批句数</span>
+          <input id="ai-batch" class="inp" type="number" min="1" max="100" value="30">
+        </label>
+      </div>
+
+      <div class="ai-modes">
+        <label class="chk"><input type="radio" name="ai-mode" value="fix" checked>
+          逐句修正<i>句数与时间轴不动，只清洗、纠错、补译</i></label>
+        <label class="chk"><input type="radio" name="ai-mode" value="reseg">
+          重新分段<i>按语义重排断句，时间按字符比例重铺</i></label>
+      </div>
+
+      <div class="ai-prompt-head">
+        <span>提示词（可编辑，改完自动保存）</span>
+        <span class="spacer"></span>
+        <button class="btn ghost sm" data-act="ai-reset-prompt">恢复默认</button>
+      </div>
+      <textarea id="ai-prompt" class="ai-prompt" spellcheck="false"></textarea>
+
+      <div id="ai-msg" class="ai-msg"></div>
+    </div>
+
+    <div class="modal-foot">
+      <button class="btn ghost sm" data-act="ai-test">测试连接</button>
+      <span id="ai-hint" class="hint"></span>
+      <span class="spacer"></span>
+      <button class="btn ghost sm" data-act="ai-cancel" id="ai-cancel" hidden>取消</button>
+      <button class="btn primary" data-act="ai-run" id="ai-run">开始解析</button>
+    </div>
+  </div>
+</div>
+<script src="bridge.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
