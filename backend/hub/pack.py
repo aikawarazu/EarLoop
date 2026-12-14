@@ -83,6 +83,7 @@ def course_json(cfg, sid: str, base: str = "", relative: bool = False) -> dict:
     kinds = {u.get("mediaKind") for u in units}
     series["mediaKind"] = ("mixed" if "mixed" in kinds or {"audio", "video"} <= kinds
                            else "video" if "video" in kinds else "audio")
+    series["delivery"] = store.media_delivery(units)
     series["generatedAt"] = date.today().isoformat()
     series.pop("rev", None)
     return series
@@ -122,6 +123,7 @@ def _legacy_entries(cfg) -> list[dict]:
                 "units": units,
                 "subtitleUnits": units,
                 "subtitlePacks": 0,
+                "delivery": "unknown",
                 "legacy": True,
             })
     return out
@@ -143,6 +145,7 @@ def index_json(cfg, base: str = "", include_zip: bool = False) -> dict:
             "subtitleUnits": s["subtitleUnits"],
             "subtitlePacks": s["subtitleUnits"],
             "mediaKind": s["mediaKind"],
+            "delivery": s.get("delivery") or "none",
             "rev": s["rev"],
             "updatedAt": s["updatedAt"],
         })
@@ -261,6 +264,7 @@ def pwa_library(cfg) -> dict:
         "title": s["title"],
         "subtitle": s.get("subtitle") or "",
         "mediaKind": s.get("mediaKind") or "audio",
+        "delivery": s.get("delivery") or "none",
         "cover": s.get("cover") or "",
         "episodeCount": s.get("units") or 0,
         "revision": s.get("rev") or "",

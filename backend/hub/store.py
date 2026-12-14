@@ -77,6 +77,35 @@ def is_http_url(value) -> bool:
         return False
 
 
+def media_delivery(units: list[dict]) -> str:
+    """媒体来源：local（全在本机）/ external（全是外链）/ mixed / none。
+
+    外链课程即使元数据入库，也不能当成“本地课程包”交付；
+    这个字段是 series.json、/api/library、/api/courses 与 course.json 的共同依据。
+    """
+    local = external = 0
+    for unit in units or []:
+        if not isinstance(unit, dict):
+            continue
+        for track in unit.get("audio") or []:
+            if not isinstance(track, dict) or not track.get("url"):
+                continue
+            if is_http_url(track.get("url")):
+                external += 1
+            else:
+                local += 1
+        video = unit.get("video")
+        if isinstance(video, dict) and (video.get("url") or video.get("provider")):
+            external += 1
+    if local and external:
+        return "mixed"
+    if external:
+        return "external"
+    if local:
+        return "local"
+    return "none"
+
+
 def natkey(text: str):
     return [int(x) if x.isdigit() else x.lower()
             for x in re.split(r"(\d+)", str(text or ""))]
@@ -195,6 +224,7 @@ def refresh_series(cfg, series: dict) -> dict:
     """把单元摘要与 episodes 对齐，并算好 rev。"""
     sd = series_dir(cfg, series["id"])
     units = []
+    full_units = []
     for raw in series.get("units") or []:
         uid = raw.get("id")
         if not uid:
@@ -202,8 +232,10 @@ def refresh_series(cfg, series: dict) -> dict:
         detail = read_json(episodes_dir(sd) / f"{uid}.json")
         unit = detail or raw
         seekfix.apply(unit, sd)
+        full_units.append(unit)
         units.append(unit_summary(cfg, series["id"], unit))
     series["units"] = units
+    series["delivery"] = media_delivery(full_units)
     kinds = {u.get("mediaKind") for u in units}
     series["mediaKind"] = ("mixed" if "mixed" in kinds or
                            ("audio" in kinds and "video" in kinds)
@@ -892,6 +924,7 @@ def library_snapshot(cfg, use_cache: bool = True) -> dict:
             "title": series.get("title") or series["id"],
             "subtitle": series.get("subtitle") or "",
             "mediaKind": series.get("mediaKind") or "audio",
+            "delivery": series.get("delivery") or "none",
             "cover": series.get("cover") or "",
             "rev": series.get("rev") or "",
             "units": len(units),
@@ -1073,14 +1106,25 @@ def _put_subtitle_pack(track: dict, pack: dict) -> None:
 
 
 def import_package(cfg, root: Path, course: dict) -> dict:
-    """把一个 langstu/LRC Studio 课程包导入 data/courses/<sid>/。"""
+    """把一个 langstu/LRC Studio 课程包导入 data/courses/<sid>/。
+
+    先在新建的 sid 目录里构建，任一步失败就整个目录回收，避免留下半成品系列。
+    """
     if not isinstance(course, dict) or not course.get("title"):
         raise ValueError("不是合法的课程包（缺 title）")
     root = Path(root)
     sid = unique_sid(cfg, course.get("id") or course.get("title"))
     sd = series_dir(cfg, sid)
     ensure_layout(sd)
+    try:
+        return _import_package_into(cfg, root, course, sid, sd)
+    except Exception:
+        shutil.rmtree(sd, ignore_errors=True)
+        invalidate()
+        raise
 
+
+def _import_package_into(cfg, root: Path, course: dict, sid: str, sd: Path) -> dict:
     series = {
         "schemaVersion": SCHEMA,
         "specVersion": "1.0",
@@ -1102,6 +1146,7 @@ def import_package(cfg, root: Path, course: dict) -> dict:
     }
 
     units = course.get("units") or []
+    full_units: list[dict] = []
     v2 = int(course.get("schemaVersion") or 1) >= 2
     if not units and course.get("content"):
         units = [{"id": "u001", "index": 1, "title": course.get("title"),
@@ -1271,11 +1316,13 @@ def import_package(cfg, root: Path, course: dict) -> dict:
             unit["subtitles"] = unit_packs
         unit["rev"] = unit_rev(unit, load_content(cfg, sid, unit))
         write_json(episodes_dir(sd) / f"{uid}.json", unit)
+        full_units.append(unit)
         series["units"].append(unit_summary(cfg, sid, unit))
 
     if not series["units"]:
         raise ValueError("课程包里没有可导入的单元")
 
+    series["delivery"] = media_delivery(full_units)
     kinds = {u.get("mediaKind") for u in series["units"]}
     series["mediaKind"] = ("mixed" if "mixed" in kinds or
                            ("audio" in kinds and "video" in kinds)

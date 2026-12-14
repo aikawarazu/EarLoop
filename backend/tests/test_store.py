@@ -1174,6 +1174,13 @@ class StoreTest(unittest.TestCase):
         self.assertEqual("source-sha", packs[0]["sha256"])
         self.assertEqual(segmentation, packs[0]["segmentation"])
 
+    def test_import_package_rolls_back_when_course_has_no_units(self):
+        root = self.root / "empty-pack"
+        root.mkdir()
+        with self.assertRaises(ValueError):
+            store.import_package(self.cfg, root, {"title": "空课程包", "units": []})
+        self.assertEqual([], store.list_series_dirs(self.cfg))
+
     def test_v2_import_preserves_unit_subtitle_ownership(self):
         root = self.root / "unit-packs"
         root.mkdir()
