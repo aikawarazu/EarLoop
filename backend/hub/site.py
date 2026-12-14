@@ -12,8 +12,10 @@ from .transport import safe_join, send_file
 
 class SiteRoutes:
     def page_root(self, m, q):
+        # 管理台被 profile 关掉时（如 public），根地址仍然要能进学习页
+        admin_on = bool(self.server.cfg.features.get("admin", True))
         self.send_response(302)
-        self.send_header("Location", "/admin/")
+        self.send_header("Location", "/admin/" if admin_on else "/web/")
         self.send_header("Content-Length", "0")
         self.end_headers()
 

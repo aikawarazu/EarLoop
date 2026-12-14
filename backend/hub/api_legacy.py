@@ -432,7 +432,7 @@ class ApiLegacy:
         self.send_header("Content-Type", ctype)
         self.send_header("Content-Length", str(length))
         self.send_header("Accept-Ranges", "bytes")
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self._cors_header()
         self.send_header("Cache-Control", "public, max-age=3600")
         if status == 206:
             self.send_header("Content-Range", f"bytes {start}-{end}/{total}")
