@@ -6,14 +6,14 @@ for %%I in ("%~dp0.") do set "ROOT=%%~fI"
 if not defined LINGUA_PORT set "LINGUA_PORT=31366"
 if not defined LINGUA_STUDIO_PORT set "LINGUA_STUDIO_PORT=8790"
 
-echo === 重启 Lingua 服务 ===
+echo === 重启 EarLoop 服务 ===
 
-call :check_port "%LINGUA_PORT%" "backend\run.py" "Lingua Hub"
+call :check_port "%LINGUA_PORT%" "backend\run.py" "EarLoop Hub"
 if errorlevel 1 exit /b 1
 call :check_port "%LINGUA_STUDIO_PORT%" "lrc-studio\server.py" "LRC Studio HTTP"
 if errorlevel 1 exit /b 1
 
-call :stop_port "%LINGUA_PORT%" "backend\run.py" "Lingua Hub"
+call :stop_port "%LINGUA_PORT%" "backend\run.py" "EarLoop Hub"
 if errorlevel 1 exit /b 1
 call :stop_port "%LINGUA_STUDIO_PORT%" "lrc-studio\server.py" "LRC Studio HTTP"
 if errorlevel 1 exit /b 1

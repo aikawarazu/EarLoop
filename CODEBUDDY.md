@@ -1,4 +1,4 @@
-# Lingua 项目规则
+# EarLoop 项目规则
 
 本项目必须遵守访问地址与启停约定。完整规则见 `.codebuddy/rules/lingua-access-and-startup.md`（alwaysApply）。
 

@@ -1,6 +1,6 @@
 {
-  "name": "Lingua · 影音精听",
-  "short_name": "Lingua",
+  "name": "EarLoop · 影音精听",
+  "short_name": "EarLoop",
   "description": "视频与音频逐句字幕、六种练习模式、盲听与跟读；可连自建资源同步服务器按「系列 → 期」离线学习。",
   "start_url": "./",
   "scope": "./",

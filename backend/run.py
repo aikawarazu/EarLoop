@@ -1,4 +1,4 @@
-"""Lingua Hub 入口：python backend/run.py --data ./data --port 31366"""
+"""EarLoop Hub 入口：python backend/run.py --data ./data --port 31366"""
 from __future__ import annotations
 
 import socket
@@ -37,7 +37,7 @@ def start_mdns(cfg: Config, port: int):
             sys.path.insert(0, str(tools))
         from mdns import Advertiser
         adv = Advertiser(port=port, ips=local_ips(), host=cfg.mdns_name,
-                         site_name="Lingua 资源中心")
+                         site_name="EarLoop 资源中心")
         adv.start()
         return adv
     except Exception as e:
@@ -50,7 +50,7 @@ def main(argv=None) -> int:
     srv = HubServer((cfg.host, int(cfg.port)), Handler, cfg)
     port = srv.server_address[1]
     print("=" * 64)
-    print("Lingua 资源中心已启动（局域网只读/写入均无账号）")
+    print("EarLoop 资源中心已启动（局域网只读/写入均无账号）")
     print(f"  管理台    http://127.0.0.1:{port}/admin/")
     print(f"  资源库    {cfg.courses}")
     print(f"  编辑器    http://127.0.0.1:{port}/studio/")

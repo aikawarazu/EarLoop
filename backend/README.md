@@ -1,4 +1,4 @@
-# Lingua Hub
+# EarLoop Hub
 
 资源中心后端：一个进程同时提供管理台、资源库 API、旧静态站兼容接口，以及挂载在 `/studio/` 的 LRC Studio。
 

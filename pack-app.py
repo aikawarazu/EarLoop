@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
-"""Lingua Android 打包投放的唯一固定入口。
+"""EarLoop Android 打包投放的唯一固定入口。
 
 用法（在仓库根目录）：
     python pack-app.py --notes "本次更新说明"
@@ -182,7 +182,7 @@ def check_hub(expected_code: int) -> None:
 
 
 def main() -> None:
-    ap = argparse.ArgumentParser(description="Lingua Android 打包投放唯一入口")
+    ap = argparse.ArgumentParser(description="EarLoop Android 打包投放唯一入口")
     ap.add_argument("--notes", required=True, help="更新说明，会写进 version.json 并展示给用户")
     ap.add_argument("--version-name", help="覆盖 versionName；默认在当前投放版本上递增 patch")
     ap.add_argument(
@@ -242,7 +242,7 @@ def main() -> None:
         f"""
 打包投放完成：{new_name} (versionCode {new_code})
 请向用户说明：
-1. 手机完全退出 Lingua 再打开（或在「关于」页点检查更新），应弹出 {new_name} 更新。
+1. 手机完全退出 EarLoop 再打开（或在「关于」页点检查更新），应弹出 {new_name} 更新。
 2. 若未弹出，用手机浏览器打开 http://langsync.local:31366/app/app-release.apk 手动覆盖安装（数据保留）。
 """
     )

@@ -1,4 +1,4 @@
-# Lingua Android
+# EarLoop Android
 
 Kotlin + Jetpack Compose + Media3。单 Activity、Compose 手写导航，无第三方 DI / 路由框架。
 

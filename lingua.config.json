@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "profile": "dev",
   "site": {
-    "name": "Lingua",
+    "name": "EarLoop",
     "resourceBase": "http://langsync.local:31366",
     "personalBase": "http://langsync.local:31366"
   },

@@ -1,7 +1,7 @@
 ﻿#requires -Version 5.1
 <#
 .SYNOPSIS
-    Lingua 可再生成产物清理（交互式，默认只勾安全项）。
+    EarLoop 可再生成产物清理（交互式，默认只勾安全项）。
 
 .DESCRIPTION
     只删除可以重新生成或可以重新下载的内容：构建产物、缓存、日志、临时文件。
@@ -112,7 +112,7 @@ if ($Yes -or $DryRun -or $Only) {
     $selected = $available
 } else {
     Write-Host ""
-    Write-Host "Lingua 清理工具（仓库：$Root）" -ForegroundColor White
+    Write-Host "EarLoop 清理工具（仓库：$Root）" -ForegroundColor White
     Write-Host "可清理项：" -ForegroundColor Cyan
     foreach ($item in $available) {
         $targets = Get-ItemTargets -Item $item

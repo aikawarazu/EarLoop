@@ -5,7 +5,7 @@ setlocal EnableExtensions EnableDelayedExpansion
 for %%I in ("%~dp0.") do set "ROOT=%%~fI"
 if not defined LINGUA_PORT set "LINGUA_PORT=31366"
 set "PORT=%LINGUA_PORT%"
-set "SERVICE=Lingua Hub"
+set "SERVICE=EarLoop Hub"
 set "MARKER=backend\run.py"
 set "LOG=.logs\hub.log"
 set "URL=http://127.0.0.1:%PORT%/"

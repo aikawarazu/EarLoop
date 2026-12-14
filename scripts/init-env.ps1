@@ -1,7 +1,7 @@
 ﻿#requires -Version 5.1
 <#
 .SYNOPSIS
-    Lingua 环境初始化：克隆仓库后跑一次，检查并尽量补齐运行 / 构建依赖。
+    EarLoop 环境初始化：克隆仓库后跑一次，检查并尽量补齐运行 / 构建依赖。
 
 .DESCRIPTION
     仓库不提交任何二进制依赖（工具链、模型、媒体）。本脚本负责：
@@ -38,7 +38,7 @@ function Write-Ok([string]$text) { Write-Host "  [OK]   $text" -ForegroundColor 
 function Write-Warn([string]$text) { Write-Host "  [WARN] $text" -ForegroundColor Yellow; [void]$Warnings.Add($text) }
 function Write-Err([string]$text) { Write-Host "  [MISS] $text" -ForegroundColor Red; [void]$Failures.Add($text) }
 
-Write-Host "Lingua 环境初始化" -ForegroundColor White
+Write-Host "EarLoop 环境初始化" -ForegroundColor White
 Write-Host "仓库：$Root"
 
 # ---------------------------------------------------------------- Python

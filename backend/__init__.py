@@ -1,1 +1,1 @@
-"""Lingua backend package (hub + scripts)."""
+"""EarLoop backend package (hub + scripts)."""

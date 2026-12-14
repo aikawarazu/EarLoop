@@ -1,4 +1,4 @@
-"""Lingua 内容无关 CLI：init / config / manifest / check。
+"""EarLoop 内容无关 CLI：init / config / manifest / check。
 
 本工具只处理结构与校验，不内置、不分发、不推荐任何教材。
 """
@@ -206,7 +206,7 @@ def cmd_publish(args) -> int:
         "/media/*\n  Cache-Control: public, max-age=31536000, immutable\n"
         "  Accept-Ranges: bytes\n", encoding="utf-8")
     (out / "DEPLOY.txt").write_text(
-        "Lingua 静态资源站发布说明（与内容无关）\n"
+        "EarLoop 静态资源站发布说明（与内容无关）\n"
         "1. 本目录只含清单与资源卡；媒体请另传对象存储（如 R2），不要放进 Pages\n"
         "   （Cloudflare Pages 单文件上限 25 MiB）。\n"
         "2. 媒体必须使用 .exact.m4a / MP4 / WAV；发布前已强制执行音频校验。\n"
@@ -229,7 +229,7 @@ def cmd_check(args) -> int:
 
 
 def main(argv=None) -> int:
-    ap = argparse.ArgumentParser(description="Lingua 内容无关工具")
+    ap = argparse.ArgumentParser(description="EarLoop 内容无关工具")
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     p = sub.add_parser("init", help="生成默认 lingua.config.json（不覆盖）")

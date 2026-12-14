@@ -20,5 +20,5 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "Lingua"
+rootProject.name = "EarLoop"
 include(":app")
