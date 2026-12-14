@@ -6,7 +6,7 @@
   "policy": "Android 端不再随包分发任何第三方教材；app/src/main/assets 下如再出现课程包，必须通过 scripts/check_asset_licenses.py 的许可证白名单校验。",
   "removedFrom": "lingua-android/app/src/main/assets/",
   "recoverableFromCommit": "3cd07eb (仅用于审计；不要直接还原进打包目录)",
-  "restoreGuidance": "恢复 com.lingua.app.data 包时，必须同时删除 CourseRegistry / CourseHolder 中加载这两个 assets 的代码，并移除关于页的「恢复内置课程」入口；本次因源文件缺失无法完成该部分。",
+  "restoreGuidance": "数据层已由 b11eaa3 恢复；AppGraph 中加载 data_courses_nce1.json 的代码已移除，无内置课程时从用户导入的注册表恢复，缺失则使用空课程包。CourseRegistry 的 builtIn 分支在无内置包时为空操作，可后续清理。",
   "files": [
     {
       "path": "lingua-android/app/src/main/assets/data_courses_nce1.json",
