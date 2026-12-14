@@ -1,0 +1,523 @@
+package com.lingua.app.data.net
+
+import android.content.Context
+import android.os.Build
+import com.lingua.app.data.store.AppGraph
+import com.lingua.app.data.store.MarkKey
+import com.lingua.app.data.store.Plan
+import com.lingua.app.data.store.Playlist
+import com.lingua.app.data.store.Ref
+import com.lingua.app.data.store.Skipped
+import com.lingua.app.data.store.StoreState
+import java.net.HttpURLConnection
+import java.net.URL
+import java.util.UUID
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.withContext
+import org.json.JSONArray
+import org.json.JSONObject
+
+/**
+ * 学习进度同步：手机 ↔ 局域网资源站（单用户，无需账号）。
+ *
+ * 服务端 `backend/hub/progress.py` 负责合并，客户端只做两件事：
+ * 1. 把本地状态翻成中立文档上传（每日时长按设备分片、完成记录带 done 标记）；
+ * 2. 把服务端合并结果写回本地（本机时长保留在 daily，其他设备放进 remoteDaily）。
+ *
+ * 关键取舍：上传只传「本机贡献」。如果把跨设备汇总写回 daily，下一次上传会把它
+ * 当成手机自己的时长，服务端再取最大值就会翻倍。
+ */
+object ProgressSync {
+
+    data class Status(
+        val running: Boolean = false,
+        val lastAt: Long = 0L,
+        val message: String? = null,
+        val error: String? = null
+    )
+
+    private val _status = MutableStateFlow(Status())
+    val status: StateFlow<Status> = _status
+
+    private const val SP = "lingua-progress-sync"
+    private const val K_DEVICE = "deviceId"
+    private const val K_LAST_AT = "lastSyncAt"
+
+    /** 自动同步的最小间隔，避免每次回到前台都打一次请求。 */
+    private const val MIN_INTERVAL_MS = 60_000L
+
+    fun deviceId(ctx: Context): String {
+        val sp = ctx.applicationContext.getSharedPreferences(SP, Context.MODE_PRIVATE)
+        val saved = sp.getString(K_DEVICE, "") ?: ""
+        if (saved.isNotBlank()) return saved
+        val id = "android-" + UUID.randomUUID().toString().replace("-", "").take(10)
+        sp.edit().putString(K_DEVICE, id).apply()
+        return id
+    }
+
+    fun lastSyncAt(ctx: Context): Long =
+        ctx.applicationContext.getSharedPreferences(SP, Context.MODE_PRIVATE)
+            .getLong(K_LAST_AT, 0L)
+
+    /** 刷新状态条上的时间（进程重启后从磁盘恢复）。 */
+    fun refreshStatus(ctx: Context) {
+        val at = lastSyncAt(ctx)
+        if (_status.value.lastAt != at) _status.value = _status.value.copy(lastAt = at)
+    }
+
+    private fun deviceName(): String =
+        "${Build.MANUFACTURER} ${Build.MODEL}".trim().ifBlank { "Android" }
+
+    // ---------------------------------------------------------------- 上传
+
+    fun buildDoc(ctx: Context, st: StoreState): JSONObject {
+        val did = deviceId(ctx)
+        val o = JSONObject()
+
+        // 每日时长：只写本机这一片
+        val days = JSONObject()
+        st.daily.forEach { (date, sec) ->
+            if (sec > 0) days.put(date, JSONObject().put(did, sec))
+        }
+        o.put("days", days)
+
+        // 单元：完成记录 + 当前播放位置
+        val units = JSONObject()
+        st.completed.forEach { key ->
+            units.put(
+                key,
+                JSONObject()
+                    .put("done", true)
+                    .put("doneAt", st.completedAt[key] ?: 0L)
+            )
+        }
+        val lastCourse = st.lastCourseId.orEmpty()
+        val lastUnit = st.lastUnitId.orEmpty()
+        if (lastUnit.isNotBlank()) {
+            val key = "$lastCourse|$lastUnit"
+            val u = units.optJSONObject(key) ?: JSONObject()
+            u.put("seg", st.lastSeg)
+            u.put("posAt", st.lastAt)
+            units.put(key, u)
+        }
+        o.put("units", units)
+
+        if (lastUnit.isNotBlank()) {
+            o.put(
+                "last",
+                JSONObject()
+                    .put("courseId", lastCourse)
+                    .put("unitId", lastUnit)
+                    .put("seg", st.lastSeg)
+                    .put("at", st.lastAt)
+            )
+        }
+
+        o.put("favorites", favoritesJson(st))
+        o.put("playlists", playlistsJson(st))
+        planJson(st)?.let { o.put("plan", it) }
+
+        val goalAt = st.marks["goal"] ?: 0L
+        if (goalAt > 0L) {
+            o.put(
+                "settings",
+                JSONObject()
+                    .put("goalMinutes", st.settings.goalMinutes)
+                    .put("at", goalAt)
+            )
+        }
+        return o
+    }
+
+    /** 收藏：现有条目 at = 最后增删时间；marks 里有、列表里没有的就是墓碑。 */
+    private fun favoritesJson(st: StoreState): JSONObject {
+        val out = JSONObject()
+        st.favorites.forEach { r ->
+            out.put(
+                MarkKey.ref(r),
+                JSONObject()
+                    .put("cid", r.courseId)
+                    .put("uid", r.unitId)
+                    .put("seg", r.seg)
+                    .put("at", st.marks[MarkKey.fav(r)] ?: 1L)
+                    .put("deletedAt", 0L)
+            )
+        }
+        st.marks.forEach { (key, at) ->
+            if (!key.startsWith("fav|")) return@forEach
+            val refKey = key.removePrefix("fav|")
+            if (out.has(refKey)) return@forEach
+            val parts = refKey.split('|')
+            if (parts.size < 3) return@forEach
+            out.put(
+                refKey,
+                JSONObject()
+                    .put("cid", parts[0])
+                    .put("uid", parts[1])
+                    .put("seg", parts[2].toIntOrNull() ?: -1)
+                    .put("at", at)
+                    .put("deletedAt", at)
+            )
+        }
+        return out
+    }
+
+    /** 播单：列表与条目都带 at；删除的播单 / 条目写成墓碑。 */
+    private fun playlistsJson(st: StoreState): JSONObject {
+        val out = JSONObject()
+        st.playlists.forEach { p ->
+            val refs = JSONObject()
+            p.refs.forEach { r ->
+                refs.put(
+                    MarkKey.ref(r),
+                    JSONObject()
+                        .put("cid", r.courseId)
+                        .put("uid", r.unitId)
+                        .put("seg", r.seg)
+                        .put("at", st.marks[MarkKey.playlistRef(p.id, r)] ?: 1L)
+                        .put("deletedAt", 0L)
+                )
+            }
+            out.put(
+                p.id,
+                JSONObject()
+                    .put("name", p.name)
+                    .put("at", st.marks[MarkKey.playlist(p.id)] ?: 1L)
+                    .put("deletedAt", 0L)
+                    .put("refs", refs)
+            )
+        }
+        st.marks.forEach { (key, at) ->
+            when {
+                key.startsWith("pl|") -> {
+                    val id = key.removePrefix("pl|")
+                    if (!out.has(id)) {
+                        out.put(
+                            id,
+                            JSONObject()
+                                .put("name", "")
+                                .put("at", at)
+                                .put("deletedAt", at)
+                                .put("refs", JSONObject())
+                        )
+                    }
+                }
+                key.startsWith("plref|") -> {
+                    val rest = key.removePrefix("plref|")
+                    val parts = rest.split('|')
+                    if (parts.size < 4) return@forEach
+                    val pid = parts[0]
+                    val target = out.optJSONObject(pid) ?: return@forEach
+                    val refs = target.optJSONObject("refs") ?: JSONObject()
+                    val refKey = parts.drop(1).joinToString("|")
+                    if (!refs.has(refKey)) {
+                        refs.put(
+                            refKey,
+                            JSONObject()
+                                .put("cid", parts[1])
+                                .put("uid", parts[2])
+                                .put("seg", parts[3].toIntOrNull() ?: -1)
+                                .put("at", at)
+                                .put("deletedAt", at)
+                        )
+                        target.put("refs", refs)
+                    }
+                }
+            }
+        }
+        return out
+    }
+
+    private fun planJson(st: StoreState): JSONObject? {
+        val p = st.plan
+        if (p == null) {
+            val at = st.marks["plan"] ?: return null
+            return JSONObject().put("cleared", true).put("at", at)
+        }
+        return JSONObject()
+            .put("startDate", p.startDate)
+            .put("dailyNew", p.dailyNew)
+            .put("intervals", JSONArray().also { a -> p.intervals.forEach { a.put(it) } })
+            .put("maxDaily", p.maxDaily)
+            .put("units", JSONArray().also { a -> p.units.forEach { a.put(it) } })
+            .put("removed", JSONArray().also { a -> p.removed.forEach { a.put(it) } })
+            .put("done", JSONObject().also { d -> p.done.forEach { (k, v) -> d.put(k, v) } })
+            .put(
+                "skipped",
+                JSONObject().also { d ->
+                    p.skipped.forEach { (k, v) -> d.put(k, JSONObject().put("at", v.at).put("on", v.on)) }
+                }
+            )
+            .put("createdAt", p.createdAt)
+            .put("at", p.updatedAt)
+    }
+
+    // ---------------------------------------------------------------- 下载合并
+
+    fun applyDoc(ctx: Context, doc: JSONObject) {
+        val did = deviceId(ctx)
+        AppGraph.store.mutate { st -> merge(st, doc, did) }
+    }
+
+    private fun merge(st: StoreState, doc: JSONObject, did: String): StoreState {
+        // 其他设备的每日时长：服务端文档里按设备分片，本机那片不重复计入
+        val remote = mutableMapOf<String, Long>()
+        doc.optJSONObject("days")?.let { days ->
+            days.keys().forEach { date ->
+                val per = days.optJSONObject(date) ?: return@forEach
+                var others = 0L
+                per.keys().forEach { d ->
+                    if (d != did) others += per.optLong(d, 0L)
+                }
+                if (others > 0L) remote[date] = others
+            }
+        }
+
+        val completed = st.completed.toMutableSet()
+        val completedAt = st.completedAt.toMutableMap()
+        doc.optJSONObject("units")?.let { units ->
+            units.keys().forEach { key ->
+                val u = units.optJSONObject(key) ?: return@forEach
+                val doneAt = u.optLong("doneAt", 0L)
+                if (!u.optBoolean("done") && doneAt <= 0L) return@forEach
+                completed += key
+                if (doneAt > 0L) {
+                    val prev = completedAt[key] ?: 0L
+                    completedAt[key] = if (prev <= 0L) doneAt else minOf(prev, doneAt)
+                }
+            }
+        }
+
+        var lastCourse = st.lastCourseId
+        var lastUnit = st.lastUnitId
+        var lastSeg = st.lastSeg
+        var lastAt = st.lastAt
+        doc.optJSONObject("last")?.let { l ->
+            val at = l.optLong("at", 0L)
+            val unit = l.optString("unitId")
+            if (at > lastAt && unit.isNotBlank()) {
+                lastCourse = l.optString("courseId").ifBlank { lastCourse }
+                lastUnit = unit
+                lastSeg = l.optInt("seg", 0)
+                lastAt = at
+            }
+        }
+
+        val favorites = mutableListOf<Ref>()
+        doc.optJSONObject("favorites")?.let { f ->
+            f.keys().forEach { key ->
+                val o = f.optJSONObject(key) ?: return@forEach
+                if (o.optLong("deletedAt", 0L) > 0L) return@forEach
+                val cid = o.optString("cid")
+                val uid = o.optString("uid")
+                if (cid.isBlank() || uid.isBlank()) return@forEach
+                val r = Ref(uid, o.optInt("seg", -1), cid)
+                if (!favorites.contains(r)) favorites += r
+            }
+        }
+
+        val lists = mutableListOf<Playlist>()
+        doc.optJSONObject("playlists")?.let { ps ->
+            ps.keys().forEach { pid ->
+                val p = ps.optJSONObject(pid) ?: return@forEach
+                if (p.optLong("deletedAt", 0L) > 0L) return@forEach
+                val refs = mutableListOf<Ref>()
+                p.optJSONObject("refs")?.let { rs ->
+                    rs.keys().forEach { k ->
+                        val o = rs.optJSONObject(k) ?: return@forEach
+                        if (o.optLong("deletedAt", 0L) > 0L) return@forEach
+                        val cid = o.optString("cid")
+                        val uid = o.optString("uid")
+                        if (cid.isBlank() || uid.isBlank()) return@forEach
+                        val r = Ref(uid, o.optInt("seg", -1), cid)
+                        if (!refs.contains(r)) refs += r
+                    }
+                }
+                lists += Playlist(pid, p.optString("name"), refs)
+            }
+        }
+        // 同步窗口内刚建的播单别被覆盖掉；本地新增收藏也不能被服务端清单抹掉。
+        st.playlists.forEach { local ->
+            if (lists.none { it.id == local.id }) lists += local
+        }
+        st.favorites.forEach { local ->
+            if (!favorites.contains(local)) favorites += local
+        }
+
+        val plan = mergePlan(st.plan, doc.optJSONObject("plan"))
+        val remoteSettings = doc.optJSONObject("settings")
+        val goal = remoteSettings?.optInt("goalMinutes", 0) ?: 0
+        val goalAt = remoteSettings?.optLong("at", 0L) ?: 0L
+        val localGoalAt = st.marks["goal"] ?: 0L
+
+        return st.copy(
+            favorites = if (doc.has("favorites")) favorites else st.favorites,
+            playlists = if (doc.has("playlists")) lists else st.playlists,
+            daily = st.daily,
+            remoteDaily = remote,
+            lastCourseId = lastCourse,
+            lastUnitId = lastUnit,
+            lastSeg = lastSeg,
+            lastAt = lastAt,
+            completed = completed,
+            completedAt = completedAt,
+            plan = plan,
+            settings = if (goal > 0 && goalAt >= localGoalAt) {
+                st.settings.copy(goalMinutes = goal)
+            } else {
+                st.settings
+            }
+        )
+    }
+
+    /** 计划参数取 updatedAt 更新的一份；done 永远并集，统计不因删除课程而丢。 */
+    private fun mergePlan(local: Plan?, remote: JSONObject?): Plan? {
+        if (remote == null) return local
+        val at = remote.optLong("at", 0L)
+        if (remote.optBoolean("cleared")) {
+            return if (local == null || at >= local.updatedAt) null else local
+        }
+        if (remote.length() == 0) return local
+
+        val useRemote = local == null || at >= local.updatedAt
+        val paramsChanged = useRemote && local != null && at != local.updatedAt
+        val done = mutableMapOf<String, Long>()
+        local?.done?.let { done.putAll(it) }
+        remote.optJSONObject("done")?.let { d ->
+            d.keys().forEach { key ->
+                val ts = d.optLong(key, 0L)
+                val old = done[key] ?: 0L
+                done[key] = when {
+                    old <= 0L -> ts
+                    ts > 0L -> minOf(old, ts)
+                    else -> old
+                }
+            }
+        }
+
+        val units = if (useRemote) {
+            val arr = remote.optJSONArray("units") ?: JSONArray()
+            (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }
+        } else {
+            local?.units.orEmpty()
+        }
+        val intervals = if (useRemote) {
+            val arr = remote.optJSONArray("intervals") ?: JSONArray()
+            (0 until arr.length()).map { arr.optInt(it) }.filter { it > 0 }
+        } else {
+            local?.intervals.orEmpty()
+        }
+        // removed 属于「课程清单」这一组参数，跟着 params 整体 LWW，不单独合并。
+        // 远端没带这个字段（旧版 Hub）时保留本地值，别把本机移出的课程抹掉。
+        val removed = if (useRemote && remote.has("removed")) {
+            val arr = remote.optJSONArray("removed") ?: JSONArray()
+            (0 until arr.length()).map { arr.optString(it) }.filter { it.isNotBlank() }.toSet()
+        } else {
+            local?.removed.orEmpty()
+        }
+        // 跳过记录逐条 LWW：跳过和撤销都要能传播，所以比的是操作时间而不是 on。
+        val skipped = mutableMapOf<String, Skipped>()
+        local?.skipped?.let { skipped.putAll(it) }
+        remote.optJSONObject("skipped")?.let { d ->
+            d.keys().forEach { key ->
+                val v = d.optJSONObject(key) ?: return@forEach
+                val incoming = Skipped(v.optLong("at", 0L), v.optBoolean("on", true))
+                val cur = skipped[key]
+                if (cur == null || incoming.at >= cur.at) skipped[key] = incoming
+            }
+        }
+
+        return Plan(
+            startDate = if (useRemote) remote.optString("startDate") else local?.startDate.orEmpty(),
+            dailyNew = if (useRemote) remote.optInt("dailyNew", 3) else local?.dailyNew ?: 3,
+            intervals = intervals.ifEmpty { listOf(1, 2, 4, 7, 15) },
+            maxDaily = if (useRemote) remote.optInt("maxDaily", 12) else local?.maxDaily ?: 12,
+            units = units,
+            done = done,
+            removed = removed,
+            skipped = skipped,
+            createdAt = if (useRemote) remote.optLong("createdAt") else local?.createdAt ?: 0L,
+            updatedAt = if (useRemote) at else local?.updatedAt ?: 0L,
+            // 当天清单是本机快照，不从服务端同步；参数被远端改写时作废，下次进入重新生成。
+            todayDate = if (paramsChanged) "" else local?.todayDate.orEmpty(),
+            todayTaskKeys = if (paramsChanged) emptyList() else local?.todayTaskKeys.orEmpty()
+        )
+    }
+
+    // ---------------------------------------------------------------- 网络
+
+    suspend fun sync(ctx: Context, force: Boolean = false): Result<String> =
+        withContext(Dispatchers.IO) {
+            val st = AppGraph.store.state.value
+            val host = st.settings.lanHost
+            val port = st.settings.lanPort
+            if (host.isBlank()) {
+                return@withContext Result.failure(IllegalStateException("还没有连接资源站"))
+            }
+            LanNet.blockReason(ctx)?.let {
+                return@withContext Result.failure(IllegalStateException(it))
+            }
+
+            val now = System.currentTimeMillis()
+            val last = lastSyncAt(ctx)
+            if (!force && now - last < MIN_INTERVAL_MS) {
+                return@withContext Result.success("刚刚同步过")
+            }
+
+            _status.value = _status.value.copy(running = true, error = null, message = null)
+            try {
+                val payload = JSONObject()
+                    .put("device", JSONObject().put("id", deviceId(ctx)).put("name", deviceName()))
+                    .put("doc", buildDoc(ctx, st))
+                val text = post(host, port, payload.toString())
+                val resp = JSONObject(text)
+                val doc = resp.optJSONObject("doc")
+                    ?: throw IllegalStateException("服务端没有返回进度")
+                applyDoc(ctx, doc)
+
+                val at = System.currentTimeMillis()
+                ctx.applicationContext.getSharedPreferences(SP, Context.MODE_PRIVATE)
+                    .edit().putLong(K_LAST_AT, at).apply()
+                _status.value = Status(lastAt = at, message = "已同步")
+                Result.success("已同步")
+            } catch (e: Exception) {
+                val msg = e.message ?: "同步失败"
+                _status.value = _status.value.copy(running = false, error = msg)
+                RemoteLog.log("ProgressSync", "sync failed: $msg")
+                Result.failure(e)
+            }
+        }
+
+    /** 启动 / 回到前台时调用；失败静默，只在状态条里留一行。 */
+    suspend fun autoSync(ctx: Context) {
+        val st = AppGraph.store.state.value
+        if (st.settings.lanHost.isBlank()) return
+        sync(ctx, force = false)
+    }
+
+    private fun post(host: String, port: Int, body: String): String {
+        val base = AppGraph.lan.baseUrl(host, port)
+        val conn = (URL("$base/api/v1/progress").openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            connectTimeout = 6_000
+            readTimeout = 20_000
+            doOutput = true
+            setRequestProperty("Content-Type", "application/json; charset=utf-8")
+            setRequestProperty("User-Agent", "Lingua/1.0 (progress sync)")
+        }
+        return try {
+            conn.outputStream.use { it.write(body.toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            if (code !in 200..299) {
+                val err = conn.errorStream?.bufferedReader(Charsets.UTF_8)
+                    ?.use { it.readText() }?.take(160)
+                throw IllegalStateException("HTTP $code ${err.orEmpty()}".trim())
+            }
+            conn.inputStream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+        } finally {
+            conn.disconnect()
+        }
+    }
+}
