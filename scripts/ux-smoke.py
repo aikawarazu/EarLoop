@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""体验回归（UX smoke）：真 Hub + 真 Chrome，跑一遍「添加课程 → 学习页 → 续播 → 四档宽度」。
+"""体验回归（UX smoke）：真 Hub + 真 Chrome，跑一遍「添加课程 → 学习页 → 续播 → 多档宽度 → 主题 → 离线」。
 
 只依赖标准库、ffmpeg 和本机 Chrome（headless / CDP），不需要 pip install，
 也不需要 Playwright / Puppeteer。npm 与打包器都不参与。
@@ -11,11 +11,15 @@
   3. 用 CDP 打开 /web/，点「添加课程」→「上传文件」，真实走一遍上传 + 入库；
   4. 断言任务 done、课程自动进入课程库、学习页可播、字幕 4 句；
   5. 种一个续播位置并刷新，确认 #time-cur / #seek / 当前句三者一致；
-  6. 依次切到 390 / 768 / 1024 / 1280 宽，检查：
+  6. 依次切到 VIEWPORTS 里的每一档宽度（默认 390 / 640 / 768 / 844 横屏 / 1024 / 1100 / 1280），检查：
        - 教材库与学习页都没有横向滚动（scrollWidth == clientWidth）；
-       - 学习页舞台接近 16:9（桌面档 1280 按现状，只要求是横屏比例）；
+       - 学习页舞台严格 16:9（v0.2.4 起桌面档也是 16:9，不再是「按现状放行」）；
        - 控制区所有控件都在视口内，没有被隐藏或挤出屏幕；
-       - 续播落位后时间、进度条、当前句仍然同步。
+       - 续播落位后时间、进度条、当前句仍然同步；
+       - ≤960 的触控目标不小于 40px（v0.2.4 前是 30–32px）；
+  7. 390 / 1280 两档各切一次主题（warm ⇄ paper），确认 data-theme、背景色与横向滚动都正常；
+  8. 断网：先确认 Service Worker 预缓存里没有漏掉 index.html 引用的任何 js/css，
+     再在离线状态下刷新，确认还能进教材库并播放已缓存（IndexedDB Blob）的内容。
 
 输出每项 PASS/FAIL 与失败截图（默认 lingua-web/.verify/ux-smoke/）。
 退出码：0 全通过；1 有失败项；2 环境/启动失败（缺 Chrome、缺 ffmpeg、端口占用等）。
@@ -47,12 +51,16 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 DEFAULT_PORT = 31377
-DEFAULT_WIDTHS = "390,768,1024,1280"
-# 每档的视口高度：避开 max-height:700 的紧凑规则，尽量接近真机
+DEFAULT_WIDTHS = "390,640,768,844,1024,1100,1280"
+# 每档的视口尺寸（宽, 高, 是否移动端）。键是 --widths 的合法值来源，别在别处写死。
+# 844×390 是手机横屏：验证安全区与低高度下的底栏换行。
 VIEWPORTS = {
     390: (390, 844, True),
+    640: (640, 900, False),
     768: (768, 1024, False),
+    844: (844, 390, True),
     1024: (1024, 768, False),
+    1100: (1100, 800, False),
     1280: (1280, 800, False),
 }
 RESUME_POS = 4.5          # 落在第 3 句（4.0–5.6s）
@@ -310,12 +318,12 @@ class Browser:
         return (result.get("result") or {}).get("value")
 
     def wait(self, expression: str, timeout: float = STEP_TIMEOUT,
-             interval: float = 0.2, desc: str = "") -> None:
+             interval: float = 0.2, desc: str = "", await_promise: bool = False) -> None:
         deadline = time.time() + timeout
         last = None
         while time.time() < deadline:
             try:
-                if self.eval(expression):
+                if self.eval(expression, await_promise=await_promise):
                     return
             except Exception as exc:  # noqa: BLE001 - 导航中上下文会被销毁
                 last = exc
@@ -538,7 +546,7 @@ def check_no_hscroll(ev: Evidence, browser: Browser, label: str) -> None:
            f"{data['deCW']}/{data['bCW']} 视口={data['inner']}")
 
 
-def check_stage(ev: Evidence, browser: Browser, label: str, strict: bool) -> None:
+def check_stage(ev: Evidence, browser: Browser, label: str) -> None:
     data = browser.eval("""(() => {
       const el = document.querySelector('#stage');
       if (!el) return {missing: true};
@@ -553,13 +561,72 @@ def check_stage(ev: Evidence, browser: Browser, label: str, strict: bool) -> Non
     ratio = data["ratio"]
     target = 16 / 9
     visible = data["display"] != "none" and data["visibility"] != "hidden" and data["h"] >= 60
-    if strict:
-        ok = visible and abs(ratio - target) <= 0.06
-        detail = f"{data['w']:.0f}×{data['h']:.0f} · 比例 {ratio:.3f}（目标 16:9 ≈ 1.778）"
-    else:
-        ok = visible and 1.2 <= ratio <= 3.0
-        detail = f"{data['w']:.0f}×{data['h']:.0f} · 比例 {ratio:.3f}（桌面档按现状，只要求横屏）"
-    ev.add(f"{label} 舞台比例", ok, detail)
+    # v0.2.4 起桌面档也回到 16:9，所以每一档都按 16:9 严格断言
+    ok = visible and abs(ratio - target) <= 0.06
+    ev.add(f"{label} 舞台比例", ok,
+           f"{data['w']:.0f}×{data['h']:.0f} · 比例 {ratio:.3f}（目标 16:9 ≈ 1.778）")
+
+
+def check_touch(ev: Evidence, browser: Browser, label: str) -> None:
+    """≤960 的触控目标（底栏按钮、返回、顶栏动作）不小于 40px。"""
+    data = browser.eval("""(() => {
+      const nodes = [
+        ...document.querySelectorAll('#view-study .learn-control-dock .dock-control-btn'),
+        ...document.querySelectorAll('#view-study .study-topbar .study-back'),
+        ...document.querySelectorAll('#view-study .study-topbar .btn.sm'),
+        ...document.querySelectorAll('#view-study .study-topbar .top-more > summary')
+      ];
+      const bad = [];
+      let seen = 0;
+      for (const el of nodes) {
+        const cs = getComputedStyle(el);
+        if (cs.display === 'none' || cs.visibility === 'hidden') continue;
+        const r = el.getBoundingClientRect();
+        seen++;
+        if (r.width < 39.5 || r.height < 39.5) {
+          bad.push({
+            label: (el.getAttribute('aria-label') || el.title || el.innerText || el.id || '?')
+              .trim().replace(/\\s+/g, ' ').slice(0, 12),
+            w: Math.round(r.width), h: Math.round(r.height)
+          });
+        }
+      }
+      return {seen, bad};
+    })()""")
+    detail = f"{data['seen']} 个触控目标"
+    if data["bad"]:
+        detail += " · 小于 40px：" + "；".join(
+            f"{row['label']}({row['w']}×{row['h']})" for row in data["bad"][:6])
+    ev.add(f"{label} 触控目标 ≥40px", data["seen"] >= 15 and not data["bad"], detail)
+
+
+def check_theme(ev: Evidence, browser: Browser, label: str) -> None:
+    """在同一档宽下切 warm → paper → warm，确认 data-theme / 背景色 / 横向滚动都跟着变。"""
+    data = browser.eval("""(async () => {
+      const html = document.documentElement;
+      const body = document.body;
+      const snap = () => ({
+        theme: html.dataset.theme,
+        bg: getComputedStyle(body).backgroundColor,
+        sw: html.scrollWidth, cw: html.clientWidth
+      });
+      const before = snap();
+      document.querySelector('#btn-theme').click();
+      await new Promise(r => setTimeout(r, 80));
+      const paper = snap();
+      document.querySelector('#btn-theme').click();
+      await new Promise(r => setTimeout(r, 80));
+      return {before, paper, back: snap()};
+    })()""", await_promise=True)
+    to_paper = (data["paper"]["theme"] == "paper"
+                and data["paper"]["bg"] != data["before"]["bg"]
+                and data["paper"]["sw"] <= data["paper"]["cw"] + 1)
+    ev.add(f"{label} 主题切到 paper", to_paper,
+           f"data-theme={data['before']['theme']}→{data['paper']['theme']} · "
+           f"背景 {data['before']['bg']}→{data['paper']['bg']}")
+    back_ok = data["back"]["theme"] == "warm" and data["back"]["bg"] == data["before"]["bg"]
+    ev.add(f"{label} 主题切回 warm", back_ok,
+           f"data-theme={data['back']['theme']} · 背景 {data['back']['bg']}")
 
 
 def check_dock(ev: Evidence, browser: Browser, label: str) -> None:
@@ -671,6 +738,163 @@ def check_resume_sync(ev: Evidence, browser: Browser, label: str) -> None:
     ev.add(f"{label} 当前句同步", text_ok,
            f"高亮第 {state['idx'] + 1} 句（期望 {state['exp'] + 1}）· "
            f"“{norm(state['activeText'])[:36]}”")
+
+
+# ---------------------------------------------------------------- 离线 / Service Worker
+SW_READY_JS = """(async () => {
+  if (!('serviceWorker' in navigator)) return {supported: false};
+  const reg = await navigator.serviceWorker.ready;
+  if (!navigator.serviceWorker.controller) await new Promise(r => setTimeout(r, 500));
+  return {
+    supported: true, active: !!reg.active,
+    controller: !!navigator.serviceWorker.controller,
+    caches: await caches.keys()
+  };
+})()"""
+
+SHELL_AUDIT_JS = """(async () => {
+  const html = await (await fetch('./index.html', {cache: 'no-store'})).text();
+  const refs = [...html.matchAll(/<(?:script|link)\\b[^>]*?(?:src|href)="([^"]+)"/g)]
+    .map(m => m[1]).filter(u => /\\.(?:js|css|webmanifest)$/.test(u));
+  const names = await caches.keys();
+  const name = names.find(n => n.indexOf('lingua-shell-') === 0);
+  if (!name) return {cache: null, refs, missing: refs, keys: names};
+  const cache = await caches.open(name);
+  const missing = [];
+  for (const ref of refs) {
+    const hit = await cache.match(new URL(ref, location.href).href);
+    if (!hit) missing.push(ref);
+  }
+  return {cache: name, refs, missing, keys: names};
+})()"""
+
+
+def check_offline(ev: Evidence, browser: Browser, sid: str) -> None:
+    """P0-1 的真实验收：SHELL 没有漏项，断网刷新还能进教材库并播已缓存的一期。"""
+    # 1) Service Worker 已接管
+    try:
+        sw = browser.eval(SW_READY_JS, await_promise=True)
+    except Exception as exc:  # noqa: BLE001
+        ev.add("Service Worker 接管页面", False, str(exc))
+        return
+    if not sw.get("supported"):
+        ev.add("Service Worker 接管页面", False, "浏览器不支持 navigator.serviceWorker")
+        return
+    ev.add("Service Worker 接管页面", bool(sw.get("active")) and bool(sw.get("controller")),
+           "缓存：" + (", ".join(sw.get("caches") or []) or "无"))
+
+    # 2) SHELL 覆盖 index.html 引用的所有本地 js/css（v0.2.3 就是漏了 plan.js）
+    try:
+        audit = browser.eval(SHELL_AUDIT_JS, await_promise=True)
+        missing = audit.get("missing") or []
+        ev.add("SHELL 预缓存无漏项", bool(audit.get("cache")) and not missing,
+               f"{audit.get('cache') or '无缓存'} · {len(audit.get('refs') or [])} 个本地引用"
+               + (" · 缺：" + ", ".join(missing[:6]) if missing else ""))
+    except Exception as exc:  # noqa: BLE001
+        ev.add("SHELL 预缓存无漏项", False, str(exc))
+
+    # 3) 走真实入口把这一门课重新加为「资源站系列」，再用「缓存本期」离线化
+    try:
+        browser.eval("LApp.showView('library')")
+        imported = browser.eval(
+            "(async () => { const c = await LSync.importSeries(%s);"
+            " await LApp.refreshLibrary(); return {id: c.id, units: c.units.length}; })()"
+            % json.dumps(sid), await_promise=True)
+        ev.add("按资源站系列重新导入", imported.get("id") == sid,
+               f"课程 {imported.get('id')} · {imported.get('units')} 期")
+        browser.click(f".course-card[data-id='{sid}'] [data-act='open']")
+        browser.wait("!!(document.querySelector('#view-units.on') && document.querySelector('.unit-row'))",
+                     timeout=STEP_TIMEOUT, desc="课程目录")
+        browser.click(".unit-row")
+        browser.wait("!!document.querySelector('#view-study.on')", timeout=STEP_TIMEOUT, desc="学习页")
+        browser.click("#btn-download-unit")
+        browser.wait("""(async () => {
+          const rec = await LCore.getCourse(%s);
+          const units = (rec && rec.pkg && rec.pkg.units) || [];
+          const audio = (units[0] && units[0].audio) || [];
+          return audio.some((a) => String(a.url || '').indexOf('idb:') === 0);
+        })()""" % json.dumps(sid), timeout=STEP_TIMEOUT, desc="缓存本期媒体",
+            interval=0.3, await_promise=True)
+        ev.add("缓存本期媒体到 IndexedDB", True, "tracks[0].url 已改写为 idb: 引用")
+    except Exception as exc:  # noqa: BLE001
+        try:
+            notify = browser.eval("(document.querySelector('#toast') || {}).textContent || ''")
+        except Exception:  # noqa: BLE001
+            notify = ''
+        ev.add("缓存本期媒体到 IndexedDB", False, f"{exc} · 提示：{notify or '无'}")
+
+    # 4) 断网刷新：还能进学习页、进教材库、播已缓存的内容
+    offline = False
+    try:
+        browser.cdp.call("Network.enable")
+        browser.cdp.call("Network.emulateNetworkConditions", offline=True, latency=0,
+                         downloadThroughput=0, uploadThroughput=0)
+        offline = True
+    except Exception as exc:  # noqa: BLE001
+        ev.add("切换浏览器到断网", False, str(exc))
+    if not offline:
+        return
+
+    try:
+        browser.eval("location.reload()")
+    except Exception:  # noqa: BLE001 - 导航会销毁执行上下文
+        pass
+
+    try:
+        browser.wait("!!(window.LApp && document.querySelector('#view-study.on'))",
+                     timeout=STEP_TIMEOUT, desc="离线刷新进入学习页")
+        ev.add("离线刷新仍进入学习页", True, "入口与脚本全部来自 SW 预缓存")
+    except Exception as exc:  # noqa: BLE001
+        ev.add("离线刷新仍进入学习页", False, str(exc))
+
+    try:
+        browser.wait("""(() => {
+          const ctx = window.LApp && LApp.ctx();
+          const p = ctx && ctx.player;
+          const m = p && p.media;
+          return !!(m && m.getAttribute('src') && m.readyState >= 1 && m.duration > 0
+                    && document.querySelectorAll('#seg-list .seg').length > 0);
+        })()""", timeout=STEP_TIMEOUT, desc="离线媒体与字幕就绪",
+            interval=0.3)
+        media = browser.eval("""(async () => {
+          const ctx = LApp.ctx();
+          const p = ctx.player;
+          const m = p.media;
+          const out = {src: m.currentSrc || m.getAttribute('src') || '', tag: m.tagName,
+                       dur: m.duration, err: m.error ? m.error.code : null,
+                       segs: document.querySelectorAll('#seg-list .seg').length};
+          if (out.err) return out;
+          try { await m.play(); } catch (e) { out.playError = String(e && e.message || e); return out; }
+          await new Promise(r => setTimeout(r, 600));
+          out.played = m.currentTime;
+          m.pause();
+          return out;
+        })()""", await_promise=True)
+        ok = (str(media.get("src", "")).startswith("blob:")
+              and media.get("err") is None and not media.get("playError")
+              and float(media.get("played") or 0) > 0.1 and int(media.get("segs") or 0) == 4)
+        ev.add("离线播放已缓存内容", ok,
+               f"{media.get('tag') or '?'} src={(media.get('src') or '-')[:24]}… 播放到 "
+               f"{float(media.get('played') or 0):.2f}s · 字幕 {media.get('segs')} 句"
+               + (f" err={media.get('err')}" if media.get("err") else "")
+               + (f" playError={media.get('playError')}" if media.get("playError") else ""))
+    except Exception as exc:  # noqa: BLE001
+        ev.add("离线播放已缓存内容", False, str(exc))
+
+    try:
+        browser.eval("LApp.showView('library')")
+        browser.wait("document.querySelectorAll('#lib-courses .course-card').length > 0",
+                     timeout=STEP_TIMEOUT, desc="离线教材库")
+        count = browser.eval("document.querySelectorAll('#lib-courses .course-card').length")
+        ev.add("离线刷新仍能进教材库", count >= 1, f"{count} 门课程来自本地 IndexedDB")
+    except Exception as exc:  # noqa: BLE001
+        ev.add("离线刷新仍能进教材库", False, str(exc))
+
+    try:
+        browser.cdp.call("Network.emulateNetworkConditions", offline=False, latency=0,
+                         downloadThroughput=-1, uploadThroughput=-1)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 # ---------------------------------------------------------------- 主流程
@@ -890,7 +1114,7 @@ def run(args) -> int:
         except Exception as exc:  # noqa: BLE001
             ev.add("刷新后续播落位", False, str(exc))
 
-        # ---------- 3. 四档宽度 ----------
+        # ---------- 3. 多档宽度（含 640 / 1100 断点与 844×390 横屏） ----------
         for width in widths:
             vw, vh, mobile = VIEWPORTS[width]
             browser.viewport(vw, vh, mobile)
@@ -903,12 +1127,33 @@ def run(args) -> int:
             browser.eval("LApp.showView('study')")
             time.sleep(0.35)
             check_no_hscroll(ev, browser, f"{label} 学习页")
-            check_stage(ev, browser, label, strict=(width <= 1024))
+            check_stage(ev, browser, label)
             check_dock(ev, browser, label)
+            if width <= 960:
+                check_touch(ev, browser, label)
             try:
                 check_resume_sync(ev, browser, label)
             except Exception as exc:  # noqa: BLE001
                 ev.add(f"{label} 续播同步", False, str(exc))
+
+        # ---------- 4. 主题矩阵：390 与 1280 各切一次 warm ⇄ paper ----------
+        for width in [390, 1280]:
+            if width not in widths:
+                continue
+            vw, vh, mobile = VIEWPORTS[width]
+            browser.viewport(vw, vh, mobile)
+            browser.eval("LApp.showView('study')")
+            time.sleep(0.3)
+            try:
+                check_theme(ev, browser, f"{width}px")
+            except Exception as exc:  # noqa: BLE001
+                ev.add(f"{width}px 主题切换", False, str(exc))
+
+        # ---------- 5. 离线：SW 预缓存清单 + 断网刷新仍可进库与播放 ----------
+        browser.viewport(1280, 800, False)
+        browser.eval("LApp.showView('study')")
+        time.sleep(0.2)
+        check_offline(ev, browser, sid)
 
         ev.summary(time.time() - started)
         return 0 if not ev.failed else 1
@@ -927,11 +1172,11 @@ def run(args) -> int:
 
 def main(argv=None) -> int:
     parser = argparse.ArgumentParser(
-        description="EarLoop 网页端体验回归：真 Hub + Chrome headless + 四档宽度")
+        description="EarLoop 网页端体验回归：真 Hub + Chrome headless + 多档宽度 / 主题 / 离线")
     parser.add_argument("--port", type=int, default=DEFAULT_PORT,
                         help=f"Hub 临时端口（默认 {DEFAULT_PORT}，不能用 8080）")
     parser.add_argument("--widths", default=DEFAULT_WIDTHS,
-                        help=f"要检查的宽度，逗号分隔（默认 {DEFAULT_WIDTHS}）")
+                        help=f"要检查的宽度，逗号分隔，合法值见 VIEWPORTS（默认 {DEFAULT_WIDTHS}）")
     parser.add_argument("--artifacts", default=str(ROOT / "lingua-web" / ".verify" / "ux-smoke"),
                         help="失败截图输出目录")
     parser.add_argument("--job-timeout", type=float, default=JOB_TIMEOUT,

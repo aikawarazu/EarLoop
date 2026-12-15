@@ -3,11 +3,8 @@
 
 :root {
   --sub-scale: 1;
-  /* 原站 warm-ivory / midnight-indigo 的三色体系：单词橙、词组绿、语法紫。
-     颜色通道与播放词高亮通道分离，播放时不再把三类词刷成同一个橙色。 */
-  --chip-word: #ffb86c; --chip-word-bg: rgba(255,184,108,.16); --chip-word-fg: #ffcf96;
-  --chip-phrase: #65f6d5; --chip-phrase-bg: rgba(101,246,213,.14); --chip-phrase-fg: #9ff5e1;
-  --chip-grammar: #9f8bff; --chip-grammar-bg: rgba(159,139,255,.16); --chip-grammar-fg: #c9bcff;
+  /* 颜色变量不在这里定义：warm / paper 两档的唯一来源是 css/theme-warm.css，
+     本文件只写组件规则（与 v0.2.3 前各写一份的做法相反）。 */
 }
 
 /* ---------- 头部动作区 ---------- */
@@ -254,15 +251,9 @@ body.no-vocab .vocab-rail { display: none !important; }
 .method-closing h3 { font-size: 15px; margin-bottom: 6px; }
 .method-closing p { color: var(--tx2); font-size: 13px; }
 
-/* ---------- 主题 ---------- */
-:root[data-theme="paper"] {
-  --bg: #f6f4ef; --panel: #fffdf8; --panel2: #efece4; --line: #ddd6c8;
-  --tx: #2a2620; --tx2: #6b6355; --tx3: #9a917f;
-  --a: #2563eb; --a2: #b45309; --ok: #0f766e; --warn: #b91c1c;
-  --chip-word: #cf7d36; --chip-word-bg: #f7e6d2; --chip-word-fg: #7b3f0d;
-  --chip-phrase: #5e9974; --chip-phrase-bg: #e1f0e7; --chip-phrase-fg: #23523b;
-  --chip-grammar: #8270c9; --chip-grammar-bg: #ece8fa; --chip-grammar-fg: #493585;
-}
+/* ---------- 主题：只留组件级覆盖 ----------
+   warm / paper 的变量表在 theme-warm.css（唯一来源）；这里不再定义调色板。
+   midnight 从未接到切换按钮上，属于不可达样式，v0.2.4 已删除。 */
 :root[data-theme="paper"] .seg-list .w.cur { color: #2a2620; }
 :root[data-theme="paper"] .study-stage { background: #eae5da; }
 :root[data-theme="paper"] .cue { background: linear-gradient(180deg, transparent, rgba(255,253,248,.92) 55%); color: #2a2620; }
@@ -270,13 +261,6 @@ body.no-vocab .vocab-rail { display: none !important; }
 :root[data-theme="paper"] .cue .cue-zh { color: #6b6355; }
 :root[data-theme="paper"] .vocab-rail,
 :root[data-theme="paper"] .method-tools { background: #f3efe6; }
-
-:root[data-theme="midnight"] {
-  --bg: #06090f; --panel: #0e141d; --panel2: #141c27; --line: #1e2937;
-  --tx: #d8e3f0; --tx2: #8fa2b8; --tx3: #5d7189;
-  --a: #5eb0ff; --a2: #ffc857; --ok: #34d399;
-  --track: #6b7f96; --track-soft: #1d2735;
-}
 
 /* 手机上顶部操作行是横滑的：把上一期/下一期排到最前，
    保证最常用的跨课导航不会被挤到屏幕外需要先滑动才能点到。 */

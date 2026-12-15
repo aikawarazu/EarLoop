@@ -394,6 +394,36 @@ main {
   #view-study .cue-card { min-height: 64px; max-height: 96px; }
 }
 
+/* ---------- 桌面档（≥1101，v0.2.4） ----------
+   16:9 是所有档位的设计基线，但桌面档原来由网格行高决定高度：
+   1280 下是 611×397（比例 1.54），和 390/768/1024 的 16:9 不一致。
+   这里按视口高度预留顶栏 / 当前句卡 / 底栏后定宽，多出来的高度还给「当前句」卡，
+   舞台永远是 16:9，画面不再被拉成 1.54。 */
+@media (min-width: 1101px) {
+  #view-study .col-player .study-stage {
+    flex: 0 0 auto;
+    width: min(100%, calc((100dvh - 420px) * 16 / 9));
+    height: auto;
+    aspect-ratio: 16 / 9;
+    min-height: 0;
+    align-self: center;
+  }
+  #view-study .study-split #video { height: 100%; aspect-ratio: 16 / 9; }
+  #view-study .study-split .audio-visual { height: 100%; min-height: 0; }
+  #view-study .player-card { justify-content: center; }
+}
+
+/* ---------- 触控目标（≤960，v0.2.4） ----------
+   v0.2.3 在平板/手机档把顶栏动作按钮压到 32–38px，低于常见的 40px 触控下限。
+   这里统一撑到 40px；空间不够时让动作区换行/横滑，而不是缩小可点区域。 */
+@media (max-width: 960px) {
+  #view-study .study-topbar .btn.sm { min-height: 40px; }
+  #view-study .study-topbar .study-back { flex: 0 0 40px; width: 40px; height: 40px; }
+  #view-study .study-topbar .top-more > summary {
+    display: inline-flex; align-items: center; min-height: 40px;
+  }
+}
+
 /* ---------- 手机首屏（≤640，v0.2.1 重排） ----------
    390 宽时原来的两行等分网格把播放卡压成 280×112（16:9 被拉扁），
    顶栏「轨道 / 缓存」被挤到 x=448 需要横滑。这里：舞台固定 16:9、
@@ -438,8 +468,12 @@ main {
   #view-study .transcript-tabs .ttab { font-size: 13px; padding: 0 9px; }
   #view-study .seg-list { padding: 8px; gap: 7px; min-height: 0; }
 
-  #view-study .study-topbar .study-back { flex: 0 0 36px; width: 36px; height: 36px; font-size: 16px; }
-  #view-study .study-topbar .btn.sm { height: 32px; font-size: 12.5px; padding: 4px 9px; }
+  #view-study .study-topbar .study-back { flex: 0 0 40px; width: 40px; height: 40px; font-size: 16px; }
+  /* 触控目标统一到 ≥40px（v0.2.3 这里是 32px，低于常见建议） */
+  #view-study .study-topbar .btn.sm {
+    height: 40px; min-width: 40px; font-size: 12.5px; padding: 4px 9px;
+  }
+  #view-study .study-topbar .btn.sm.dock-icon { width: 40px; min-width: 40px; }
   #view-study .study-topbar .sh-actions { gap: 6px; }
   /* 390 宽：动作区原来是 443px 内容塞进 366px 的横滑带，「切换课程」整块在屏外。
      改成整行换行，所有入口都在首屏，不再有看不见的横向滚动。
@@ -458,5 +492,9 @@ main {
   #view-study .study-topbar .sh-actions #btn-prev-ep { order: -3; }
   #view-study .study-topbar .sh-actions #btn-next-ep { order: -2; }
   #view-study .study-topbar .sh-actions .top-more { order: -1; }
-  #view-study .study-topbar .top-more > summary { padding: 4px 8px; font-size: 11.5px; }
+  /* 「轨道 / 缓存」也是触控目标：撑到 40px 高，文字不换行 */
+  #view-study .study-topbar .top-more > summary {
+    display: inline-flex; align-items: center;
+    min-height: 40px; padding: 4px 10px; font-size: 11.5px;
+  }
 }

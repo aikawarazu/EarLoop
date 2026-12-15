@@ -123,23 +123,28 @@ Windows 也可以直接运行 `lingua-android/startSync.bat`，它会拉起同�
 
 ```bash
 python -m unittest discover -s backend/tests -t .          # Hub（239）
-node --test lingua-web/tests/*.test.js                     # 网页端（Node 18+ / 22）
+node --test lingua-web/tests/*.test.js                     # 网页端（321，Node 18+ / 22）
 cd lrc-studio/tests && PYTHONPATH=.. python -m unittest discover -s . -t . -p "test_*.py"   # 字幕台（82）
 ```
 
 `node --test` 从 Node 22 起不再接受目录参数（`node --test lingua-web/tests` 会报
 `Cannot find module ... MODULE_NOT_FOUND`），必须显式给文件或 glob。
 
+改了 `lingua-web/index.html` 引用的 js/css 之后，记得重新生成 Service Worker 清单：
+`node scripts/gen-sw-shell.js`（`--check` 只校验；`lingua-web/tests/sw-shell.test.js` 会拦住漏项）。
+
 ### 体验回归（UX smoke）
 
 `scripts/ux-smoke.py` 把人工复检过的网页端体验固化成可重复执行的一条命令：
 用临时数据目录起一个真 Hub（默认端口 `31377`，不用 8080），用 headless Chrome
-走一遍「添加课程」上传视频 + 字幕，再在 390 / 768 / 1024 / 1280 四档宽度检查
-横向滚动、舞台比例、控制区可见性和续播落位。只依赖标准库、ffmpeg 和本机 Chrome，
-不需要 `pip install`，也没有 Playwright / Puppeteer / 打包器。
+走一遍「添加课程」上传视频 + 字幕，再在 390 / 640 / 768 / 844 横屏 / 1024 / 1100 / 1280
+七档视口检查横向滚动、舞台比例、控制区可见性、续播落位与触控目标尺寸，随后切两次
+主题（warm ⇄ paper），最后断网刷新验证 Service Worker 预缓存与已缓存内容可播
+（v0.2.4 起共 84 项）。只依赖标准库、ffmpeg 和本机 Chrome，不需要 `pip install`，
+也没有 Playwright / Puppeteer / 打包器。
 
 ```bash
-python scripts/ux-smoke.py                 # 全量：导入 + 四档宽度
+python scripts/ux-smoke.py                 # 全量：导入 + 多档宽度 + 主题 + 离线
 bash scripts/check-ux.sh                   # 同一件事的包装，任意目录可执行
 python scripts/ux-smoke.py --widths 390,768 --keep
 ```
@@ -169,7 +174,9 @@ python scripts/ux-smoke.py --widths 390,768 --keep
 | `[环境] 缺少 ffmpeg` | 安装 ffmpeg 并确认 `ffmpeg -version` 在 `PATH` 可用 |
 | `Hub 启动失败` / 端口占用 | 换 `--port`；确认 31377 没被别的进程占用 |
 | 视频 `duration=0` 或 `playError` | 所用 Chromium 不带 H.264/AAC 解码；改用 Google Chrome，或把测试素材换成 WebM/Opus |
-| 严格 16:9 在 1280 档失败 | 桌面档按现状只要求横屏比例；若要收紧，先改 `vel-unified.css` 再调整脚本的 `strict` 条件 |
+| 1280 档舞台比例不是 16:9 | 桌面档（≥1101）的 16:9 由 `vel-unified.css` 的 `min-width:1101px` 块用 `calc((100dvh - 420px) * 16 / 9)` 定宽；改底栏/顶栏高度时同步这个常数 |
+| `SHELL 预缓存无漏项` 失败 | `lingua-web/index.html` 新增了 js/css 但没重新生成清单：跑 `node scripts/gen-sw-shell.js` |
+| `离线播放已缓存内容` 失败 | 断网刷新后退回了网络地址：确认 `lingua-web/js/sync.js` 的 `mergeEpisode` 仍在保留 `idb:` 引用，且缓存时写了 `srcUrl` |
 | 续播检查超时 | 页面的 `lingua.v1` 进度或 Service Worker 缓存来自旧版本；脚本每次用全新 profile，本机手动验证时清站点数据后重试 |
 
 `docs/product-roadmap.md` 记录了这轮回归覆盖不到、还需要排期的项。
