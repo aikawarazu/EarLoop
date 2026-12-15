@@ -52,12 +52,12 @@ test('shared vocabulary assets load before consumers and are cached by shell v15
 
   assert.match(html, /<link rel="stylesheet" href="css\/vocab-ui\.css">/);
   assert.ok(select >= 0 && select < vocab && vocab < core, 'vocab UI must load after select-ui and before core');
-  assert.match(sw, /var CACHE = 'lingua-shell-v16'/);
+  assert.match(sw, /var CACHE = 'lingua-shell-v17'/);
   assert.match(sw, /'\.\/js\/vocab-ui\.js'/);
   assert.match(sw, /'\.\/css\/vocab-ui\.css'/);
   assert.match(sw, /'\.\/js\/ingest\.js'/);
   assert.match(sw, /'\.\/css\/ingest\.css'/);
-  assert.doesNotMatch(sw, /lingua-shell-v15/);
+  assert.doesNotMatch(sw, /lingua-shell-v16/);
 });
 
 test('vocabulary styles use warm tokens, reset buttons and stay contained on mobile', () => {
@@ -408,6 +408,46 @@ test('narrow study topbar gives actions a full-width scrollable second row', () 
   assert.match(popup[1], /position:\s*fixed/);
   assert.match(popup[1], /right:\s*12px/);
   assert.match(popup[1], /max-width:\s*calc\(100vw - 24px\)/);
+});
+
+test('tablet band keeps the stage near 16:9 and stops hiding dock controls', () => {
+  const css = fs.readFileSync(path.join(root, 'css/vel-unified.css'), 'utf8');
+  const dock = fs.readFileSync(path.join(root, 'css/source-dock.css'), 'utf8');
+  const tablet = css.match(/@media\s*\(max-width:\s*1100px\)\s*\{([\s\S]*?)\n\}/);
+  const narrow = css.match(/@media\s*\(max-width:\s*960px\)\s*\{([\s\S]*?)\n\}/);
+  const phone = (css.match(/@media\s*\(max-width:\s*640px\)\s*\{([\s\S]*?)\n\}/g) || [])
+    .map((block) => block.match(/@media\s*\(max-width:\s*640px\)\s*\{([\s\S]*?)\n\}/))
+    .find((block) => block && /#view-study \.study-rail/.test(block[1]));
+  const dockTablet = dock.match(/@media\s*\(max-width:1039px\)\s*\{([\s\S]*?)\n\}/);
+  assert.ok(tablet && narrow && phone && dockTablet, 'expected 1039/960/640 and dock 1039 breakpoints');
+
+  const stage = tablet[1].match(/#view-study \.col-player \.study-stage\s*\{([^}]*)\}/);
+  const capped = narrow[1].match(/#view-study \.col-player \.study-stage\s*\{([^}]*)\}/);
+  const rows = narrow[1].match(/#view-study \.study-split\s*\{([^}]*)\}/);
+  const actions = phone[1].match(/#view-study \.study-topbar \.sh-actions,\s*#view-study \.study-topbar \.sh-actions:not\(:has\(\.top-more\[open\]\)\)\s*\{([^}]*)\}/);
+  const groups = dockTablet[1].match(/\.learn-control-dock__group:not\(\.learn-control-dock__group--center\)\s*\{([^}]*)\}/);
+  assert.ok(stage && capped && rows && actions && groups, 'expected stage, row, actions and dock group rules');
+
+  assert.match(stage[1], /aspect-ratio:\s*16 \/ 9/);
+  assert.match(capped[1], /aspect-ratio:\s*16 \/ 9/);
+  assert.match(capped[1], /width:\s*min\(100%, calc\(32vh \* 16 \/ 9\)\)/);
+  assert.match(rows[1], /grid-template-rows:\s*auto minmax\(0, 1fr\)/);
+  assert.match(actions[1], /flex-wrap:\s*wrap/);
+  assert.match(actions[1], /overflow:\s*visible/);
+  assert.match(actions[1], /mask-image:\s*none/);
+  assert.match(groups[1], /flex-wrap:\s*wrap/);
+  assert.match(groups[1], /overflow:\s*visible/);
+  assert.doesNotMatch(groups[1], /overflow-x:\s*auto/);
+});
+
+test('study accent text on soft backgrounds stays at 4.5:1', () => {
+  const css = fs.readFileSync(path.join(root, 'css/theme-warm.css'), 'utf8');
+  const scope = css.match(/#view-study\s*\{([^}]*)\}/);
+  assert.ok(scope, 'expected the #view-study warm token scope');
+  const accent = hexToken(scope[1], '--a2');
+  const soft = hexToken(scope[1], '--a-soft');
+  assert.ok(contrastRatio(accent, soft) >= 4.5,
+    `--a2 ${accent} on --a-soft ${soft} must reach 4.5:1`);
 });
 
 test('screen vocabulary follows the source site translucent overlay with no heavy blur', () => {

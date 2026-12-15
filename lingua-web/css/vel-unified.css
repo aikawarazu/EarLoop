@@ -362,6 +362,38 @@ main {
   box-shadow: 0 0 0 2px var(--chip-word), 0 0 0 4px rgba(207,125,54,.14);
 }
 
+/* ---------- 平板区间（641–1100，v0.2.2） ----------
+   v0.2.1 的 16:9 修复只写在 ≤640；641–1100 仍由网格行高决定舞台高度：
+   768 下被压成 660×142（视频只剩一条），1024/1100 反而拉成 473×500 / 514×500。
+   这里按卡片宽度定高，舞台始终保持 16:9，多出来的高度让给字幕。 */
+@media (max-width: 1100px) {
+  #view-study .col-player .study-stage {
+    flex: 0 0 auto;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    min-height: 0;
+  }
+  #view-study .study-split #video { height: 100%; aspect-ratio: 16 / 9; }
+  #view-study .study-split .audio-visual { height: 100%; min-height: 0; }
+  /* 961–1100 双栏时卡片比 16:9 高，画面与当前句居中，不在卡片底部留一块空白 */
+  #view-study .player-card { justify-content: center; }
+}
+@media (max-width: 960px) {
+  /* 单列时播放卡吃自身内容高度，字幕拿剩下的，不再两行等分把画面压扁。
+     但 768 宽下 660×371 的 16:9 会把字幕区挤到只剩表头，所以按视口高度封顶：
+     宽度 = min(卡片宽, 32vh×16/9)，比例仍然严格 16:9，画面居中。 */
+  #view-study .study-split { grid-template-rows: auto minmax(0, 1fr); }
+  #view-study .col-player .study-stage {
+    width: min(100%, calc(32vh * 16 / 9));
+    height: auto;
+    aspect-ratio: 16 / 9;
+    align-self: center;
+  }
+  /* 窄一点时当前句卡让出高度给 16:9 画面 */
+  #view-study .cue-card { min-height: 64px; max-height: 96px; }
+}
+
 /* ---------- 手机首屏（≤640，v0.2.1 重排） ----------
    390 宽时原来的两行等分网格把播放卡压成 280×112（16:9 被拉扁），
    顶栏「轨道 / 缓存」被挤到 x=448 需要横滑。这里：舞台固定 16:9、
@@ -409,6 +441,17 @@ main {
   #view-study .study-topbar .study-back { flex: 0 0 36px; width: 36px; height: 36px; font-size: 16px; }
   #view-study .study-topbar .btn.sm { height: 32px; font-size: 12.5px; padding: 4px 9px; }
   #view-study .study-topbar .sh-actions { gap: 6px; }
+  /* 390 宽：动作区原来是 443px 内容塞进 366px 的横滑带，「切换课程」整块在屏外。
+     改成整行换行，所有入口都在首屏，不再有看不见的横向滚动。
+     （:not(...) 选择器与 ≤860 的横滑规则同源，必须一起覆盖） */
+  #view-study .study-topbar .sh-actions,
+  #view-study .study-topbar .sh-actions:not(:has(.top-more[open])) {
+    flex-wrap: wrap;
+    overflow: visible;
+    row-gap: 6px;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
   /* 低频的「首页 / 切换课程」排到最后，常用的留在第一屏 */
   #view-study .study-topbar .sh-actions #btn-catalog { order: -5; }
   #view-study .study-topbar .sh-actions #btn-fav-unit { order: -4; }

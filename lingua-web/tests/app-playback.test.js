@@ -660,6 +660,20 @@ test('startup restores saved A-B endpoints', () => {
   assert.equal(app.player.loopB, 5);
 });
 
+test('resuming a saved position refreshes the progress bar and time label', async () => {
+  const app = bootSegmentedStudy({}, null, {
+    setupContext(context) {
+      // 暂停态 seek 落位后浏览器不会补发 timeupdate，界面必须自己按落位点重画
+      context.LCore.progressState = () => ({ pos: 6.12, seg: 3, lastAt: 1, notes: {}, favorites: {} });
+    },
+  });
+  await new Promise(setImmediate);
+  assert.equal(app.player.currentTime, 6.12);
+  assert.equal(app.getElement('time-cur').textContent, '00:06');
+  assert.equal(app.getElement('seek').value, '61');
+  assert.equal(app.getElement('seek-fill').style.width, '6.12%');
+});
+
 test('A-B mode uses the current sentence and persists its range', () => {
   const app = bootApp({ loop: 'off' });
   app.player.segments = [{ start: 0 }, { start: 10 }, { start: 20 }];
