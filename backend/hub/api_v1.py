@@ -82,6 +82,16 @@ class ApiV1:
             "profile": cfg.profile,
             "site": cfg.site,
             "features": cfg.features,
+            # 公网访问模式自述：客户端据此决定要不要提示登录 / 用签名媒体
+            "access": {
+                "mode": "public" if cfg.public_mode else "lan",
+                "label": cfg.mode_label(),
+                "tokenRequired": cfg.token_required,
+                "signedMedia": cfg.signed_media,
+                "mediaTtl": int(cfg.media_ttl),
+                "rateLimit": int(cfg.rate_limit or 0),
+                "studio": bool(cfg.features.get("studio")),
+            },
         })
 
     def v1_library(self, m, q):

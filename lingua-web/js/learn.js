@@ -505,7 +505,7 @@
   function fetchText(url) {
     var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, 6000);
-    return fetch(url, { credentials: 'omit', signal: ctrl ? ctrl.signal : undefined })
+    return fetch(url, { credentials: 'same-origin', signal: ctrl ? ctrl.signal : undefined })
       .then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
       .finally(function () { clearTimeout(timer); });
   }

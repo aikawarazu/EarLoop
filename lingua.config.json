@@ -6,6 +6,15 @@
     "resourceBase": "http://langsync.local:31366",
     "personalBase": "http://langsync.local:31366"
   },
+  "publicBaseUrl": "",
+  "mediaPublicBaseUrl": "",
+  "trustProxy": false,
+  "access": {
+    "mediaTtl": 3600,
+    "sessionTtl": 604800,
+    "rateLimit": 0,
+    "rateBurst": 0
+  },
   "features": {
     "admin": true,
     "studio": true,
@@ -17,7 +26,16 @@
     "public": {
       "site": {
         "resourceBase": "https://example.com",
-        "personalBase": "http://langsync.local:31366"
+        "personalBase": "https://example.com"
+      },
+      "publicBaseUrl": "https://example.com",
+      "mediaPublicBaseUrl": "",
+      "trustProxy": true,
+      "access": {
+        "mediaTtl": 3600,
+        "sessionTtl": 604800,
+        "rateLimit": 600,
+        "rateBurst": 120
       },
       "features": {
         "admin": false,

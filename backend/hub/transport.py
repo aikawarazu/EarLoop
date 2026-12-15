@@ -9,6 +9,8 @@ import json
 import mimetypes
 import re
 import zipfile
+from datetime import timezone
+from email.utils import parsedate_to_datetime
 from pathlib import Path
 from urllib.parse import unquote
 
@@ -30,32 +32,125 @@ def safe_join(root: Path, rel: str) -> Path:
     return target
 
 
+def file_etag(stat_result) -> str:
+    """强校验器：大小 + 纳秒 mtime；文件一改，ETag 必变。"""
+    return f'"{int(stat_result.st_size):x}-{int(stat_result.st_mtime_ns):x}"'
+
+
+def _normalize_etag(value: str) -> str:
+    text = str(value or "").strip()
+    return text[2:].strip() if text.startswith("W/") else text
+
+
+def etag_matches(header: str, etag: str) -> bool:
+    """If-None-Match 解析：支持 *、弱比较与逗号列表。"""
+    raw = str(header or "").strip()
+    if not raw:
+        return False
+    target = _normalize_etag(etag)
+    for part in raw.split(","):
+        item = part.strip()
+        if not item:
+            continue
+        if item == "*":
+            return True
+        if _normalize_etag(item) == target:
+            return True
+    return False
+
+
+def if_range_allows(header: str, etag: str, mtime: float) -> bool:
+    """If-Range：只有校验器仍然匹配时才继续按 Range 返回 206。"""
+    raw = str(header or "").strip()
+    if not raw:
+        return True
+    if _normalize_etag(raw) == _normalize_etag(etag):
+        return True
+    if raw.startswith(("\"", "W/")):
+        return False
+    try:
+        stamp = parsedate_to_datetime(raw)
+    except (TypeError, ValueError):
+        return False
+    if stamp is None:
+        return False
+    if stamp.tzinfo is None:
+        stamp = stamp.replace(tzinfo=timezone.utc)
+    return int(mtime) <= int(stamp.timestamp())
+
+
+def parse_range(header: str, size: int):
+    """解析单段 Range；返回 (start, end)，整文件返回 None，非法抛 ValueError。"""
+    raw = str(header or "").strip()
+    if not raw:
+        return None
+    if not raw.startswith("bytes="):
+        raise ValueError("只支持 bytes 范围")
+    spec = raw[6:].split(",", 1)[0].strip()
+    m = re.fullmatch(r"(\d*)-(\d*)", spec)
+    if not m or (not m.group(1) and not m.group(2)):
+        raise ValueError("Range 格式不正确")
+    if m.group(1):
+        start = int(m.group(1))
+        end = int(m.group(2)) if m.group(2) else size - 1
+    else:
+        # 后缀范围：bytes=-500 表示最后 500 字节
+        suffix = int(m.group(2))
+        if suffix <= 0:
+            raise ValueError("Range 长度必须大于 0")
+        start = max(0, size - suffix)
+        end = size - 1
+    if size <= 0:
+        raise ValueError("空文件没有可读范围")
+    end = min(end, size - 1)
+    if start > end or start >= size:
+        raise ValueError("Range 超出文件大小")
+    return start, end
+
+
 def send_file(handler, path: Path, *, cache: str = "no-store",
               download: str = "", inline: bool = True) -> None:
+    """发送文件：支持 Range/206、ETag + If-None-Match/304、If-Range。"""
     if not path.is_file():
         handler._error(404, "文件不存在", "not_found")
         return
-    size = path.stat().st_size
+    st = path.stat()
+    size = st.st_size
+    etag = file_etag(st)
     ctype = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
-    start, end = 0, size - 1
+
+    if etag_matches(handler.headers.get("If-None-Match") or "", etag):
+        handler.send_response(304)
+        handler.send_header("ETag", etag)
+        handler.send_header("Cache-Control", cache)
+        handler.send_header("Accept-Ranges", "bytes")
+        handler.end_headers()
+        return
+
+    start, end = 0, max(0, size - 1)
     limited = False
-    m = RANGE.match(handler.headers.get("Range") or "")
-    if m:
-        limited = True
-        start = int(m.group(1) or 0)
-        if m.group(2):
-            end = min(int(m.group(2)), size - 1)
-        if start > end or start >= size:
+    rng = handler.headers.get("Range") or ""
+    if rng and if_range_allows(handler.headers.get("If-Range") or "",
+                              etag, st.st_mtime):
+        try:
+            bounds = parse_range(rng, size)
+        except ValueError:
             handler.send_response(416)
             handler.send_header("Content-Range", f"bytes */{size}")
+            handler.send_header("Content-Length", "0")
             handler.end_headers()
             return
-    length = end - start + 1
+        if bounds is not None:
+            limited = True
+            start, end = bounds
+    length = max(0, end - start + 1) if size else 0
+
     handler.send_response(206 if limited else 200)
     handler.send_header("Content-Type", ctype)
     handler.send_header("Accept-Ranges", "bytes")
     handler.send_header("Content-Length", str(length))
     handler.send_header("Cache-Control", cache)
+    handler.send_header("ETag", etag)
     if download:
         handler.send_header("Content-Disposition",
                             f'attachment; filename="{download}"')
@@ -64,7 +159,7 @@ def send_file(handler, path: Path, *, cache: str = "no-store",
     if limited:
         handler.send_header("Content-Range", f"bytes {start}-{end}/{size}")
     handler.end_headers()
-    if handler.command == "HEAD":
+    if handler.command == "HEAD" or length <= 0:
         return
     try:
         with open(path, "rb") as f:

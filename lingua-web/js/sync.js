@@ -72,7 +72,7 @@
     var ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
     var timer = setTimeout(function () { if (ctrl) ctrl.abort(); }, o.timeout || 15000);
     return fetch(url, {
-      credentials: 'omit',
+      credentials: 'same-origin',
       cache: 'no-store',
       signal: ctrl ? ctrl.signal : undefined,
       headers: { 'Accept': 'application/json' }
@@ -83,7 +83,7 @@
   }
 
   function fetchBlobWithProgress(url, onProgress) {
-    return fetch(url, { credentials: 'omit' }).then(function (r) {
+    return fetch(url, { credentials: 'same-origin' }).then(function (r) {
       if (!r.ok) throw new Error('HTTP ' + r.status);
       var total = Number(r.headers.get('content-length')) || 0;
       if (!r.body || !r.body.getReader || !total) {
@@ -694,7 +694,7 @@
     };
     return fetch(url, {
       method: 'POST',
-      credentials: 'omit',
+      credentials: 'same-origin',
       cache: 'no-store',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(body)

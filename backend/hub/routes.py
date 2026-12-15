@@ -11,6 +11,12 @@ from .router import Router
 def build_router() -> Router:
     r = Router()
 
+    # ---------------------------------------------------------- 公网访问
+    r.add("GET", r"/auth", "auth_page")
+    r.add("POST", r"/auth/login", "auth_login")
+    r.add("POST", r"/auth/logout", "auth_logout")
+    r.add("GET", r"/media/(?P<sid>[^/]+)/(?P<rel>.+)", "media_file")
+
     # ---------------------------------------------------------- 页面与静态站
     r.add("GET", r"/", "page_root")
     r.add("GET", r"/favicon\.ico", "page_favicon")
@@ -36,6 +42,7 @@ def build_router() -> Router:
 
     # ---------------------------------------------------------- /api/v1
     r.add("GET", r"/api/v1/health", "v1_health")
+    r.add("GET", r"/api/v1/access", "v1_access")
     r.add("GET", r"/api/v1/library", "v1_library")
     r.add("GET", r"/api/v1/ai/config", "v1_ai_config")
     r.add("GET", r"/api/v1/ai/models", "v1_ai_models")

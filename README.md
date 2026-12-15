@@ -53,6 +53,22 @@ powershell -ExecutionPolicy Bypass -File scripts\init-env.ps1 -WithDesktop -With
 start-all.bat
 ```
 
+### 公网访问（v0.2.0）
+
+Hub 默认只监听 `127.0.0.1`，局域网直连加 `--bind 0.0.0.0`。要让服务与课程
+在公网可用，用「反代/隧道 + 访问令牌」模式，不要把 31366 直接映射到公网：
+
+```bash
+python backend/run.py --public --bind 127.0.0.1 --trust-proxy \
+  --public-base-url https://learn.example.com
+```
+
+公网模式必须有全局访问令牌（首次启动自动生成到 `data/access-token.txt`），
+浏览器用 `https://…/auth?token=…` 换签名 Cookie，媒体地址由 Hub 用 HMAC 签名
+并带过期时间，Studio 默认关闭，超限返回 429。部署拓扑、Cloudflare Access /
+Caddy + frp / 对象存储与 HLS 建议、安全清单见
+[docs/deployment/public-access.md](docs/deployment/public-access.md)。
+
 清理可再生成的产物（交互式，默认只动安全项，不碰 `data/`）：
 
 ```powershell

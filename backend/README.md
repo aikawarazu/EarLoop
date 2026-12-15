@@ -5,7 +5,8 @@
 ## 运行
 
 ```bat
-python backend\run.py --port 31366
+python backend\run.py --port 31366            :: 默认只监听 127.0.0.1
+python backend\run.py --bind 0.0.0.0 --port 31366   :: 局域网直连
 ```
 
 - 管理台：`http://127.0.0.1:31366/admin/`
@@ -16,6 +17,18 @@ python backend\run.py --port 31366
 默认数据目录是仓库根下的 `data/`，可用 `--data` 指定；`--no-mdns` 关闭 mDNS。
 `lingua-android/startSync.bat` 只启动本服务。
 
+公网访问（令牌 + 签名 Cookie + 签名媒体，Studio 默认关闭）：
+
+```bash
+python backend/run.py --public --bind 127.0.0.1 --trust-proxy \
+  --public-base-url https://learn.example.com
+```
+
+启动横幅会打印当前访问模式、对外地址、令牌来源、限流参数与 Studio 状态。
+完整拓扑（Cloudflare 命名隧道 + Access、VPS + Caddy + frp、对象存储/HLS）见
+`docs/deployment/public-access.md`；本地反代实测用
+`python scripts/public-proxy-smoke.py`（证据写到 `docs/deployment/public-mode-smoke.md`）。
+
 ## 产品配置（与内容无关）
 
 仓库根的 `lingua.config.json` 只描述部署，不含任何教材：
@@ -23,8 +36,12 @@ python backend\run.py --port 31366
 - `profile: dev`（默认）：资源与个人都在局域网，管理台 / 编辑器 / 计划 / 播单全开。
 - `profile: public`：资源走公开静态站，个人数据仍在局域网 Hub，可关闭管理台 / 编辑器。
 - `resourceBase` = 公开资源地址；`personalBase` = 个人数据权威（本机 Hub，默认 31366）。
+- `publicBaseUrl` = 反代后的对外绝对地址；`mediaPublicBaseUrl` = 可选 CDN/对象存储地址。
+- `trustProxy` = 是否信任 `X-Forwarded-Proto/Host/For`（只在反代后面开启）。
+- `access` = `mediaTtl`（媒体签名有效期）/ `sessionTtl`（登录 Cookie）/ `rateLimit` / `rateBurst`。
 - 覆盖顺序：启动参数 `--config` / `--profile` → 环境变量 `LINGUA_CONFIG` / `LINGUA_PROFILE` → 配置文件 → 内置默认值。
-- `/api/v1/health` 回显当前 `profile` / `site` / `features`，供客户端读取运行时配置。
+- `/api/v1/health` 回显当前 `profile` / `site` / `features` / `access`（模式、是否要令牌、签名媒体、限流）。
+- 公网模式的令牌来源：`--token` > `LINGUA_ACCESS_TOKEN` > `data/access-token.txt`（缺失时自动生成 0600）。
 
 内容无关 CLI：
 
@@ -53,8 +70,10 @@ python tools/lingua.py init
 backend/
   run.py                入口（参数、mDNS、打印局域网地址）
   hub/
-    config.py           路径与参数
+    config.py           路径、监听地址与参数（--bind 默认 127.0.0.1）
     http.py             HTTP 外壳：服务对象、后台任务、统一分发与响应
+    access.py           公网安全原语：会话 Cookie / 媒体 HMAC 签名 / 限流 / 反代头
+    access_api.py       /auth、/media/<sid>/<rel>、/api/v1/access
     routes.py           URL → 动作的声明式路由表（唯一路由真相）
     router.py           路由匹配器（方法 + 全匹配正则）
     api_v1.py           /api/v1/* 业务动作

@@ -27,11 +27,12 @@ from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse, urlsplit
 
 from .api_legacy import ApiLegacy
 from .api_v1 import ApiV1
+from .access_api import AccessApi
 from .config import Config
 from .routes import build_router
 from .site import SiteRoutes
 from .studio_api import HubStudioSession, StudioApi, studio_roots
-from . import job_state, store
+from . import access, job_state, store
 from .transport import MAX_BODY
 
 JOB_RETENTION_DAYS = 30
@@ -95,6 +96,8 @@ class HubServer(ThreadingHTTPServer):
         register_studio_roots(cfg)
         self.bus = EventBus()
         self.router = build_router()
+        rate = int(cfg.rate_limit or 0)
+        self.limiter = access.RateLimiter(rate, cfg.rate_burst or 0) if rate > 0 else None
         self.studio = HubStudioSession(
             cfg.work / "studio", cfg.work / "studio-out",
             roots=studio_roots(cfg),
@@ -643,9 +646,17 @@ class HubServer(ThreadingHTTPServer):
             return (views, total) if with_total else views
 
 
-class Handler(ApiV1, ApiLegacy, SiteRoutes, StudioApi, BaseHTTPRequestHandler):
+class Handler(ApiV1, ApiLegacy, SiteRoutes, StudioApi, AccessApi,
+              BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
     server_version = "LinguaHub/0.2"
+
+    # 公网模式下无需登录也能访问的路径：登录页、学习页外壳、健康检查。
+    PUBLIC_OPEN_EXACT = frozenset({
+        "/", "/web", "/favicon.ico", "/manifest.webmanifest",
+        "/api/v1/health", "/api/v1/access", "/auth", "/auth/login",
+    })
+    PUBLIC_OPEN_PREFIXES = ("/web/", "/auth/")
 
     # ------------------------------------------------------------ 基础
     def log_message(self, fmt, *args):
@@ -655,6 +666,18 @@ class Handler(ApiV1, ApiLegacy, SiteRoutes, StudioApi, BaseHTTPRequestHandler):
 
     TOKEN_COOKIE = "lingua_token"
 
+    def _meta(self) -> dict:
+        """当前请求的真实来源：协议、Host、客户端 IP（仅信任代理时才读 X-Forwarded-*）。"""
+        meta = getattr(self, "_req_meta", None)
+        if meta is None:
+            cfg = self.server.cfg
+            remote = self.client_address[0] if self.client_address else ""
+            meta = access.request_meta(
+                self.headers, remote, trust_proxy=bool(cfg.trust_proxy),
+                fallback_host=f"{cfg.host}:{cfg.port}")
+            self._req_meta = meta
+        return meta
+
     @staticmethod
     def _origin_key(value: str) -> str:
         u = urlsplit(str(value or "").strip())
@@ -663,24 +686,24 @@ class Handler(ApiV1, ApiLegacy, SiteRoutes, StudioApi, BaseHTTPRequestHandler):
         return f"{u.scheme.lower()}://{u.netloc.lower()}"
 
     def _configured_origins(self) -> set[str]:
-        site = self.server.cfg.site or {}
+        cfg = self.server.cfg
         out = set()
         for key in ("resourceBase", "personalBase"):
-            origin = self._origin_key(site.get(key) or "")
+            origin = self._origin_key((cfg.site or {}).get(key) or "")
+            if origin:
+                out.add(origin)
+        for value in (cfg.public_base_url, cfg.media_public_base_url):
+            origin = self._origin_key(value or "")
             if origin:
                 out.add(origin)
         return out
 
     def _origin_allowed(self, origin: str) -> bool:
-        """只放行同源，以及 lingua.config.json 里声明的资源面/个人面来源。"""
+        """只放行同源，以及 lingua.config.json 里声明的资源面/个人面/公网来源。"""
         key = self._origin_key(origin)
         if not key:
             return False
-        host = (self.headers.get("Host") or "").strip().lower()
-        proto = (self.headers.get("X-Forwarded-Proto") or "http").strip().lower()
-        if proto not in ("http", "https"):
-            proto = "http"
-        if host and key == f"{proto}://{host}":
+        if key == self._meta()["origin"].lower():
             return True
         return key in self._configured_origins()
 
@@ -714,20 +737,23 @@ class Handler(ApiV1, ApiLegacy, SiteRoutes, StudioApi, BaseHTTPRequestHandler):
         self.send_header("Content-Length", "0")
         self.end_headers()
 
-    def _json(self, status: int, obj) -> None:
+    def _json(self, status: int, obj, headers: dict | None = None) -> None:
         body = json.dumps(obj, ensure_ascii=False).encode("utf-8")
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
         self._cors_header()
         self.send_header("Cache-Control", "no-store")
+        for key, value in (headers or {}).items():
+            self.send_header(key, str(value))
         self.end_headers()
         if self.command != "HEAD":
             self.wfile.write(body)
 
-    def _error(self, status: int, message: str, code: str = "") -> None:
+    def _error(self, status: int, message: str, code: str = "",
+               headers: dict | None = None) -> None:
         self._json(status, {"error": {"code": code or "error", "message": str(message)},
-                            "message": str(message)})
+                            "message": str(message)}, headers=headers)
 
     def _body(self) -> dict:
         length = int(self.headers.get("Content-Length") or 0)
@@ -740,39 +766,66 @@ class Handler(ApiV1, ApiLegacy, SiteRoutes, StudioApi, BaseHTTPRequestHandler):
         return data if isinstance(data, dict) else {"value": data}
 
     def _base(self) -> str:
-        host = self.headers.get("Host") or f"{self.server.cfg.host}:{self.server.cfg.port}"
-        proto = self.headers.get("X-Forwarded-Proto") or "http"
-        return f"{proto}://{host}"
+        """对外绝对地址：publicBaseUrl 优先，其次按反代头还原的请求来源。"""
+        configured = self.server.cfg.external_base()
+        return configured or self._meta()["origin"]
 
-    def _cookie_token(self) -> str:
+    def _cookie_value(self, name: str) -> str:
         raw = self.headers.get("Cookie") or ""
         if not raw:
             return ""
         try:
             jar = SimpleCookie()
             jar.load(raw)
-            morsel = jar.get(self.TOKEN_COOKIE)
+            morsel = jar.get(name)
             return morsel.value if morsel else ""
         except Exception:
             return ""
 
+    def _cookie_token(self) -> str:
+        return self._cookie_value(self.TOKEN_COOKIE)
+
     def _query_token(self) -> str:
         return (parse_qs(urlparse(self.path).query).get("token") or [""])[0]
+
+    def _header_token(self) -> str:
+        raw = (self.headers.get("X-Lingua-Token") or "").strip()
+        if raw:
+            return raw
+        authz = (self.headers.get("Authorization") or "").strip()
+        if authz.lower().startswith("bearer "):
+            return authz[7:].strip()
+        return ""
+
+    def _session_ok(self) -> bool:
+        """公网模式的签名 Cookie：自带过期时间，换令牌即全部失效。"""
+        cfg = self.server.cfg
+        if not cfg.public_mode or not cfg.token:
+            return False
+        value = self._cookie_value(access.SESSION_COOKIE)
+        return access.verify_session(cfg.session_secret, value) is not None
 
     def _token_ok(self) -> bool:
         token = str(self.server.cfg.token or "")
         if not token:
             return True
-        got = (self.headers.get("X-Lingua-Token") or self._cookie_token()
-               or self._query_token() or "")
+        if self._session_ok():
+            return True
+        got = self._header_token() or self._query_token() or self._cookie_token()
         return bool(got) and hmac.compare_digest(str(got), token)
+
+    def _authenticated(self) -> bool:
+        return self._token_ok()
 
     def _token_login_redirect(self, method: str) -> bool:
         """浏览器带 ?token= 打开页面：写 HttpOnly Cookie 后重定向到干净 URL。"""
-        token = str(self.server.cfg.token or "")
+        cfg = self.server.cfg
+        token = str(cfg.token or "")
         if not token or method != "GET" or self.command != "GET":
             return False
-        if self.headers.get("X-Lingua-Token"):
+        if self._header_token():
+            return False
+        if self._session_ok():
             return False
         cookie = self._cookie_token()
         if cookie and hmac.compare_digest(cookie, token):
@@ -785,6 +838,9 @@ class Handler(ApiV1, ApiLegacy, SiteRoutes, StudioApi, BaseHTTPRequestHandler):
                  parse_qs(parsed.query, keep_blank_values=True).items()
                  if k != "token" for v in values]
         location = parsed.path + ("?" + urlencode(pairs) if pairs else "")
+        if cfg.public_mode:
+            self._send_auth_cookie(location)
+            return True
         jar = SimpleCookie()
         jar[self.TOKEN_COOKIE] = token
         jar[self.TOKEN_COOKIE]["path"] = "/"
@@ -796,6 +852,63 @@ class Handler(ApiV1, ApiLegacy, SiteRoutes, StudioApi, BaseHTTPRequestHandler):
         self.send_header("Set-Cookie", jar[self.TOKEN_COOKIE].OutputString())
         self.send_header("Content-Length", "0")
         self.end_headers()
+        return True
+
+    # ------------------------------------------------------------ 公网门禁
+    def _rate_limited(self) -> bool:
+        """按「客户端 IP + 令牌」令牌桶限流；超限 429 + Retry-After。"""
+        limiter = getattr(self.server, "limiter", None)
+        if limiter is None:
+            return False
+        cfg = self.server.cfg
+        authed = self._token_ok()
+        key = access.rate_key(self._meta()["client_ip"],
+                              cfg.token if authed else "")
+        ok, retry = limiter.hit(key)
+        if ok:
+            return False
+        retry_after = max(1, int(retry) + 1)
+        self._error(429, f"请求过于频繁，请 {retry_after} 秒后重试", "rate_limited",
+                    headers={"Retry-After": str(retry_after)})
+        return True
+
+    def _csrf_denied(self, method: str) -> bool:
+        """写接口的 Origin / Sec-Fetch-Site 校验；非浏览器客户端（无 Origin）放行。"""
+        if method in ("GET", "HEAD", "OPTIONS"):
+            return False
+        if self._same_origin():
+            return False
+        self._error(403, "来源不被允许：Origin/CSRF 校验未通过", "forbidden")
+        return True
+
+    def _public_open(self, path: str) -> bool:
+        return path in self.PUBLIC_OPEN_EXACT or path.startswith(self.PUBLIC_OPEN_PREFIXES)
+
+    def _public_gate(self, method: str, path: str) -> bool:
+        """公网模式统一门禁：除登录页/学习页外壳/健康检查外一律要登录态。
+
+        媒体走 /media/ 的 HMAC 签名，签名本身就是凭证，因此不在这里拦。
+        """
+        cfg = self.server.cfg
+        if not cfg.public_mode:
+            return False
+        if path.startswith(access.MEDIA_PATH_PREFIX):
+            return False
+        if self._public_open(path):
+            return False
+        if self._token_ok():
+            return False
+        if (self.command in ("GET", "HEAD") and not path.startswith("/api/")
+                and "text/html" in (self.headers.get("Accept") or "").lower()):
+            nxt = urlencode({"next": self.path})
+            self.send_response(302)
+            self.send_header("Location", f"/auth?{nxt}")
+            self.send_header("Cache-Control", "no-store")
+            self.send_header("Content-Length", "0")
+            self.end_headers()
+            return True
+        self._error(401, "需要访问令牌：打开 /auth?token=… 或带 X-Lingua-Token",
+                    "unauthorized")
         return True
 
     @staticmethod
@@ -839,11 +952,21 @@ class Handler(ApiV1, ApiLegacy, SiteRoutes, StudioApi, BaseHTTPRequestHandler):
         self._dispatch("DELETE")
 
     def _dispatch(self, method: str) -> None:
-        """查路由表 → 调动作，异常在这里统一映射成状态码。"""
+        """查路由表 → 调动作，异常在这里统一映射成状态码。
+
+        顺序：限流 → 写接口 CSRF → 公网门禁 → 区域开关/令牌 → 路由。
+        提前返回时若请求体未读，关闭连接，避免污染 keep-alive 的下一个请求。
+        """
         url = urlparse(self.path)
         path = unquote(url.path)
         query = parse_qs(url.query)
         try:
+            for denied in (self._rate_limited, lambda: self._csrf_denied(method),
+                           lambda: self._public_gate(method, path)):
+                if denied():
+                    if self.command not in ("GET", "HEAD"):
+                        self.close_connection = True
+                    return
             area = self._area(path)
             if area and self._access_denied(area, method):
                 if self.command not in ("GET", "HEAD"):
