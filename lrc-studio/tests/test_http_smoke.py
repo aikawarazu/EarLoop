@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 import json
+import tempfile
 import threading
 import unittest
 import urllib.error
 import urllib.request
+from pathlib import Path
 
 from lrcstudio.engine import media
 from lrcstudio.transport.http import make_server
@@ -23,6 +25,13 @@ class HttpSmokeTest(unittest.TestCase):
     def tearDownClass(cls):
         cls.srv.shutdown()
         cls.srv.server_close()
+
+    def test_allow_root_covers_new_files(self):
+        with tempfile.TemporaryDirectory() as td:
+            media.allow_root(td)
+            target = Path(td) / "new.exact.m4a"
+            target.write_bytes(b"x")
+            self.assertTrue(media.is_allowed(str(target)))
 
     def post(self, name, payload):
         req = urllib.request.Request(

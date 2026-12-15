@@ -362,6 +362,7 @@
             unitCount: (p.units || []).length,
             license: (p.source && p.source.license) || '',
             ingested: !!(p.source && p.source.ingest),
+            delivery: p.delivery || '',
             origin: rec.origin || p.origin || 'import',
             mediaKind: Object.keys(kinds).length > 1 ? 'mixed' : (Object.keys(kinds)[0] || 'audio'),
             cover: p.cover || '', revision: rec.revision || p.revision || ''
@@ -383,9 +384,12 @@
     }
     box.innerHTML = App.library.map(function (c) {
       var kindLabel = c.mediaKind === 'video' ? '视频' : (c.mediaKind === 'mixed' ? '视频 + 音频' : '音频');
+      var deliveryLabel = c.delivery === 'external' ? '外链'
+        : (c.delivery === 'mixed' ? '本地+外链' : (c.delivery === 'none' ? '无媒体' : ''));
       return '<div class="course-card' + (c.origin === 'sync' ? ' is-sync' : '') + '" data-id="' + esc(c.id) + '">'
         + '<div class="cc-main"><div class="cc-title">' + esc(c.title)
         + '<span class="badge">' + kindLabel + '</span>'
+        + (deliveryLabel ? '<span class="badge">' + deliveryLabel + '</span>' : '')
         + ((c.origin === 'sync' || c.origin === 'backend')
           ? '<span class="badge">' + (c.ingested ? '添加课程' : '资源站') + '</span>' : '') + '</div>'
         + '<div class="cc-sub">' + esc(c.subtitle || '') + (c.subtitle ? ' · ' : '') + c.unitCount + ' 期</div>'

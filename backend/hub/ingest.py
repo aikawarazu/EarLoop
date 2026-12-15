@@ -3,6 +3,17 @@
 只依赖标准库与仓库内已有的 ffmpeg 封装；外部能力（yt-dlp、Whisper /
 FunASR）全部做探测，缺什么就跳过并给出可执行的下一步，绝不静默失败。
 
+为什么不直接内嵌 lingua-android/tools/courseforge/forge.py：
+- forge 是 schemaVersion 1 的纯音频包（media/ + subtitles/<uid>.lrc），
+  没有视频轨、字幕包（units[].audio[].subtitles）和 contentRef；Hub 的
+  schemaVersion 2 契约必须由 store.import_package 生成。
+- forge 是 argparse CLI，函数签名依赖 args，导入时还会创建 DEPS/HF_HOME；
+  它自带的 whisper/funasr 加载也无法复用 StudioSession 的模型缓存、
+  取消、逐句进度与译文。
+- 因此下载、转写、组包继续用 Hub 运行时实现，但与 forge 保持同一套能力
+  语义：ffmpeg / yt-dlp / ASR 都是可选项，统一返回 ready/name/hint，
+  缺失时降级并给出下一步；`doctor` 能查到的东西，这里也能查到。
+
 产物仍走 `store.import_package`：先在 work 目录组装一份 schemaVersion 2 的
 course.json + media/ + subtitles/，再交给现有导入链路，最后同步生成
 seekfix 的 .exact.m4a，保证客户端能按样本精确 seek。
@@ -22,6 +33,7 @@ import uuid
 from pathlib import Path
 from urllib.parse import unquote, urlparse
 
+from lrcstudio.engine import media as studio_media
 from lrcstudio.engine.align import (MEDIA_EXTS, SUB_EXTS, backend_status,
                                     extract_audio, ffmpeg_bin, has_ffmpeg,
                                     is_video, probe_duration)
@@ -611,9 +623,33 @@ def _exact_copies(cfg, sid: str) -> list[str]:
     return warnings
 
 
+def _register_studio_media(cfg, series: dict) -> None:
+    """把新入库的媒体登记进 Studio 的媒体白名单。
+
+    Hub 的 StudioSession 目前允许任意路径，但 Studio 的 /studio-api/media
+    对未登记文件会 403。这里沿用 lrcstudio.engine.media 的 allow() 机制，
+    保证刚导入的课程能被字幕工作台直接打开；如果以后把 Studio 收紧到
+    固定根目录，也应该在这个入口补 roots 注册。
+    """
+    sd = store.series_dir(cfg, series["id"])
+    media = sd / "media"
+    if media.is_dir():
+        studio_media.allow_root(media)
+
+
+def register_studio_roots(cfg) -> None:
+    """Hub 启动时把已有课程的 media 根目录补登记到 Studio 白名单。"""
+    for sd in store.list_series_dirs(cfg):
+        media = sd / "media"
+        if media.is_dir():
+            studio_media.allow_root(media)
+
+
 def import_staged(cfg, stage: Path, course: dict) -> tuple[dict, list[str]]:
     series = store.import_package(cfg, stage, course)
     warnings = _exact_copies(cfg, series["id"])
+    # seekfix 可能把音轨切到 .exact.m4a，重新加载后按目录整体登记
+    _register_studio_media(cfg, store.load_series(cfg, series["id"]))
     return series, warnings
 
 
@@ -752,6 +788,11 @@ def submit(server, payload: dict | None) -> dict:
             progress(len(STEPS), len(STEPS), title, "完成", percent=100)
 
             sentences = len(rows or [])
+            warning_list = list(dict.fromkeys(warnings))
+            delivery = series.get("delivery") or store.delivery_of_units(
+                series.get("units") or [])
+            delivery_text = {"local": "本地", "external": "外链",
+                             "mixed": "本地+外链", "none": "无媒体"}.get(delivery, delivery)
             result = {
                 "seriesId": series["id"],
                 "title": series.get("title") or title,
@@ -759,9 +800,15 @@ def submit(server, payload: dict | None) -> dict:
                 "sentenceCount": sentences,
                 "duration": round(float(prepared.get("duration") or 0), 1),
                 "mediaKind": course.get("mediaKind") or "audio",
+                "delivery": delivery,
+                "status": "partial" if warning_list else "ok",
+                "ok": True,
+                "summary": f"{series.get('title') or title}："
+                           f"{len(series.get('units') or [])} 期 / {sentences} 句"
+                           f"（{delivery_text}）",
                 "origin": source.get("origin") or "",
                 "transcribed": used_asr,
-                "warnings": list(dict.fromkeys(warnings)),
+                "warnings": warning_list,
                 "capabilities": {
                     "downloader": caps["downloader"].get("name") or "",
                     "asr": (caps["asr"].get("backend") or "") if caps["asr"].get("ready") else "",
@@ -790,6 +837,8 @@ def submit(server, payload: dict | None) -> dict:
     return {
         "jobId": job_id,
         "status": "queued",
+        "ok": True,
+        "summary": f"已提交：{display}",
         "title": display,
         "source": meta["source"],
         "device": meta["device"],

@@ -65,6 +65,12 @@ def _asr_options(p: dict) -> dict:
 
 
 class ApiV1:
+    def _require_token(self) -> None:
+        """导入接口会写磁盘、拉外部媒体，不依赖 /api/v1 的默认门禁。"""
+        if not self._token_ok():
+            raise PermissionError(
+                "需要 Hub 访问令牌：请在网页地址后追加 ?token=… 后重试")
+
     # ------------------------------------------------------------ GET
     def v1_health(self, m, q):
         cfg = self.server.cfg
@@ -133,9 +139,10 @@ class ApiV1:
             offset = int(first("offset", "0") or 0)
         except (TypeError, ValueError):
             limit, offset = 60, 0
+        op = first("op")
         jobs, total = self.server.list_jobs(
             sid=first("sid"), limit=limit, offset=offset,
-            status=first("status"), op=first("op"), q=first("q"),
+            status=first("status"), op=op, q=first("q"),
             date_from=first("from"), date_to=first("to"), with_total=True)
         return self._json(200, {"jobs": jobs, "total": total,
                                 "limit": limit, "offset": offset})
@@ -144,22 +151,9 @@ class ApiV1:
         return self._json(200, self.server.job_status(m.group("job")))
 
     def v1_ingest_capabilities(self, m, q):
+        self._require_token()
         force = str((q.get("force") or [""])[0]).lower() in ("1", "true", "yes")
         return self._json(200, ingest.capabilities(force=force))
-
-    def v1_ingest_jobs(self, m, q):
-        def first(key, default=""):
-            return str((q.get(key) or [default])[0] or default)
-
-        try:
-            limit = int(first("limit", "20") or 20)
-            offset = int(first("offset", "0") or 0)
-        except (TypeError, ValueError):
-            limit, offset = 20, 0
-        jobs, total = self.server.list_jobs(
-            op="ingest", limit=limit, offset=offset, with_total=True)
-        return self._json(200, {"jobs": jobs, "total": total,
-                                "limit": limit, "offset": offset})
 
     def v1_estimate(self, m, q):
         cfg = self.server.cfg
@@ -283,6 +277,7 @@ class ApiV1:
         return self._json(201, self._series_detail(imported["id"]))
 
     def v1_post_ingest(self, m, q):
+        self._require_token()
         p = self._body()
         device = p.get("device")
         if not isinstance(device, dict) or not str(device.get("name") or "").strip():
@@ -290,6 +285,7 @@ class ApiV1:
         return self._json(202, ingest.submit(self.server, p))
 
     def v1_post_ingest_retry(self, m, q):
+        self._require_token()
         p = self._body()
         device = p.get("device")
         if not isinstance(device, dict) or not str(device.get("name") or "").strip():

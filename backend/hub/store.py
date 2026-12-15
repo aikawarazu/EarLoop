@@ -77,6 +77,35 @@ def is_http_url(value) -> bool:
         return False
 
 
+def delivery_of_units(units: list[dict] | None) -> str:
+    """按媒体地址判断课程交付形态：local / external / mixed / none。
+
+    外链课不能因为「有本地缓存」就被标成本地包；这里只看课程实际引用的
+    媒体：本地文件算 local，http(s) 音轨或外链视频算 external，两者都有
+    算 mixed，没有任何媒体算 none。
+    """
+    local = external = 0
+    for unit in units or []:
+        for track in unit.get("audio") or []:
+            url = str(track.get("url") or "")
+            if not url:
+                continue
+            if is_http_url(url):
+                external += 1
+            else:
+                local += 1
+        video = unit.get("video")
+        if isinstance(video, dict) and (video.get("provider") or video.get("url")):
+            external += 1
+    if local and external:
+        return "mixed"
+    if external:
+        return "external"
+    if local:
+        return "local"
+    return "none"
+
+
 def natkey(text: str):
     return [int(x) if x.isdigit() else x.lower()
             for x in re.split(r"(\d+)", str(text or ""))]
@@ -195,6 +224,7 @@ def refresh_series(cfg, series: dict) -> dict:
     """把单元摘要与 episodes 对齐，并算好 rev。"""
     sd = series_dir(cfg, series["id"])
     units = []
+    details = []
     for raw in series.get("units") or []:
         uid = raw.get("id")
         if not uid:
@@ -202,8 +232,10 @@ def refresh_series(cfg, series: dict) -> dict:
         detail = read_json(episodes_dir(sd) / f"{uid}.json")
         unit = detail or raw
         seekfix.apply(unit, sd)
+        details.append(unit)
         units.append(unit_summary(cfg, series["id"], unit))
     series["units"] = units
+    series["delivery"] = delivery_of_units(details)
     kinds = {u.get("mediaKind") for u in units}
     series["mediaKind"] = ("mixed" if "mixed" in kinds or
                            ("audio" in kinds and "video" in kinds)
@@ -899,6 +931,7 @@ def library_snapshot(cfg, use_cache: bool = True) -> dict:
             "duration": round(sum(float(u.get("duration") or 0) for u in units), 1),
             "sentenceCount": sum(int(u.get("sentenceCount") or 0) for u in units),
             "subtitleUnits": sum(1 for u in units if int(u.get("sentenceCount") or 0)),
+            "delivery": series.get("delivery") or delivery_of_units(units),
             "size": series_size(sd),
             "license": (series.get("source") or {}).get("license") or series.get("license") or "",
             "updatedAt": series.get("updatedAt") or "",
@@ -1106,6 +1139,7 @@ def import_package(cfg, root: Path, course: dict) -> dict:
     if not units and course.get("content"):
         units = [{"id": "u001", "index": 1, "title": course.get("title"),
                   "content": course["content"]}]
+    details = []
 
     for i, raw in enumerate(units, 1):
         raw_id = str(raw.get("id") or "")
@@ -1271,6 +1305,7 @@ def import_package(cfg, root: Path, course: dict) -> dict:
             unit["subtitles"] = unit_packs
         unit["rev"] = unit_rev(unit, load_content(cfg, sid, unit))
         write_json(episodes_dir(sd) / f"{uid}.json", unit)
+        details.append(unit)
         series["units"].append(unit_summary(cfg, sid, unit))
 
     if not series["units"]:
@@ -1283,5 +1318,6 @@ def import_package(cfg, root: Path, course: dict) -> dict:
     if not series["groups"]:
         series["groups"] = [{"id": "all", "title": "全部",
                              "range": [1, len(series["units"])]}]
+    series["delivery"] = delivery_of_units(details)
     _write_series(cfg, series)
     return load_series(cfg, sid)

@@ -95,6 +95,29 @@ class TaskCenterTest(unittest.TestCase):
                 time.sleep(0.05)
             srv.server_close()
 
+    def test_jobs_without_series_get_independent_queue_keys(self):
+        srv = HubServer(("127.0.0.1", 0), Handler, self.cfg)
+        gate = threading.Event()
+
+        def blocking(progress, cancel):
+            gate.wait(5)
+
+        ids = []
+        try:
+            ids.append(srv.start_job("导入 A", "", "ingest", 1, blocking))
+            ids.append(srv.start_job("导入 B", "", "ingest", 1, blocking))
+            # 两个导入任务在课程创建前都没有 seriesId，不能互相排队
+            self.assertNotEqual(srv.jobs[ids[0]]["queueKey"],
+                                srv.jobs[ids[1]]["queueKey"])
+            self.assertEqual("running", srv.job_status(ids[0])["status"])
+            self.assertEqual("running", srv.job_status(ids[1])["status"])
+        finally:
+            gate.set()
+            for job_id in ids:
+                self._wait(srv, job_id)
+            time.sleep(0.05)
+            srv.server_close()
+
     def test_progress_and_unit_states(self):
         srv = HubServer(("127.0.0.1", 0), Handler, self.cfg)
         units = [{"id": "u001", "title": "第一课"}, {"id": "u002", "title": "第二课"}]

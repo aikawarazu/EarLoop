@@ -1,5 +1,5 @@
 /* ingest.js — 「添加课程」：粘贴链接或上传文件，Hub 在后台下载、转码、
-   生成字幕并入库。任务列表按 Hub 的 /api/v1/ingest/jobs 展示，局域网内
+   生成字幕并入库。任务列表复用 Hub 的 /api/v1/jobs?op=ingest，局域网内
    所有设备都能看到提交者与进度；完成后可一键加入本机课程库并打开。 */
 (function (global) {
   'use strict';
@@ -42,10 +42,14 @@
     var o = opts || {};
     return hubBase().then(function (base) {
       if (!base) throw new Error('还没有配置 Hub 地址');
+      var headers = { Accept: 'application/json' };
+      if (o.body) headers['Content-Type'] = 'application/json';
+      var token = hubToken();
+      if (token) headers['X-Lingua-Token'] = token;
       return fetch(base + path, {
         method: o.method || 'GET',
         cache: 'no-store',
-        headers: o.body ? { 'Content-Type': 'application/json' } : { Accept: 'application/json' },
+        headers: headers,
         body: o.body ? JSON.stringify(o.body) : undefined
       }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (data) {
@@ -57,6 +61,19 @@
         });
       });
     });
+  }
+
+  /* Hub 设置了访问令牌时，网页用 ?token=… 进入；存下来供后续请求与上传使用。 */
+  var TOKEN_KEY = 'lingua.hubToken';
+  function hubToken() {
+    try {
+      var fromUrl = new URLSearchParams((location && location.search) || '').get('token') || '';
+      if (fromUrl) {
+        localStorage.setItem(TOKEN_KEY, fromUrl);
+        return fromUrl;
+      }
+      return localStorage.getItem(TOKEN_KEY) || '';
+    } catch (e) { return ''; }
   }
 
   /* ---------------- 能力探测 ---------------- */
@@ -251,7 +268,7 @@
   function refreshJobs() {
     if (S.loading) return Promise.resolve(S.jobs);
     S.loading = true;
-    return requestJSON('/api/v1/ingest/jobs?limit=20')
+    return requestJSON('/api/v1/jobs?op=ingest&limit=20')
       .then(function (data) {
         S.jobs = data.jobs || [];
         S.jobsError = '';
@@ -527,6 +544,8 @@
         var xhr = new XMLHttpRequest();
         xhr.open('POST', base + '/api/v1/upload');
         xhr.setRequestHeader('X-File-Name', file.name || 'upload.bin');
+        var token = hubToken();
+        if (token) xhr.setRequestHeader('X-Lingua-Token', token);
         xhr.upload.onprogress = function (e) {
           if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total);
         };

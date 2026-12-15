@@ -17,6 +17,7 @@ from unittest.mock import patch
 from backend.hub import ingest, seekfix, store
 from backend.hub.config import Config
 from backend.hub.http import Handler, HubServer
+from lrcstudio.engine import media as studio_media
 from lrcstudio.engine.align import ffmpeg_bin, has_ffmpeg
 
 
@@ -80,8 +81,9 @@ class IngestTest(unittest.TestCase):
         shutil.rmtree(cls.td, ignore_errors=True)
 
     # ------------------------------------------------------------ HTTP
-    def get(self, path):
-        with urllib.request.urlopen(self.base + path, timeout=20) as response:
+    def get(self, path, headers=None):
+        req = urllib.request.Request(self.base + path, headers=headers or {})
+        with urllib.request.urlopen(req, timeout=20) as response:
             return response.status, json.loads(response.read())
 
     def post(self, path, obj=None, raw=None, headers=None):
@@ -114,6 +116,28 @@ class IngestTest(unittest.TestCase):
         self.assertIn("downloader", caps)
         self.assertIn("asr", caps)
         self.assertIn(".mp4", caps["mediaExts"])
+        # 与 courseforge doctor 一致：ffmpeg / yt-dlp / 转写都返回 ready+hint，
+        # 缺失能力必须带可执行的下一步，不能只给一个 false。
+        for key in ("ffmpeg", "downloader", "asr"):
+            self.assertIn("ready", caps[key])
+            self.assertIn("hint", caps[key])
+            if not caps[key]["ready"]:
+                self.assertTrue(caps[key]["hint"], key)
+
+    def test_ingest_endpoints_require_hub_token(self):
+        old = self.srv.cfg.token
+        self.srv.cfg.token = "secret"
+        try:
+            with self.assertRaises(urllib.error.HTTPError) as ctx:
+                self.get("/api/v1/ingest/capabilities")
+            self.assertEqual(403, ctx.exception.code)
+            status, caps = self.get(
+                "/api/v1/ingest/capabilities",
+                headers={"X-Lingua-Token": "secret"})
+            self.assertEqual(200, status)
+            self.assertTrue(caps["ffmpeg"]["ready"])
+        finally:
+            self.srv.cfg.token = old
 
     def test_upload_audio_with_subtitle_imports_playable_course(self):
         audio = self.upload("lesson.mp3", (self.files / "lesson.mp3").read_bytes())
@@ -126,15 +150,25 @@ class IngestTest(unittest.TestCase):
             "device": {"id": "web-test", "name": "网页测试机"},
         })
         self.assertEqual(202, status, submitted)
+        self.assertEqual("queued", submitted["status"])
+        self.assertIs(True, submitted["ok"])
+        self.assertIn("上传音频课", submitted["summary"])
         job = self.wait_job(submitted["jobId"])
         self.assertEqual("done", job["status"], job)
+        self.assertIs(True, job["ok"])
         self.assertEqual("网页测试机", job["meta"]["device"]["name"])
         sid = job["result"]["seriesId"]
+        self.assertEqual("local", job["result"]["delivery"])
+        self.assertEqual("ok", job["result"]["status"])
+        self.assertIs(True, job["result"]["ok"])
+        self.assertIn("上传音频课", job["result"]["summary"])
 
         _, library = self.get("/api/v1/library")
-        self.assertIn(sid, [row["id"] for row in library["series"]])
+        row = next(x for x in library["series"] if x["id"] == sid)
+        self.assertEqual("local", row["delivery"])
 
         _, series = self.get(f"/api/v1/series/{sid}")
+        self.assertEqual("local", series["delivery"])
         self.assertEqual(1, len(series["units"]))
         unit = series["units"][0]
         self.assertEqual("audio", unit["mediaKind"])
@@ -146,6 +180,8 @@ class IngestTest(unittest.TestCase):
         mp3 = sd / raw_unit["audio"][0]["url"]
         self.assertTrue(mp3.is_file())
         self.assertIsNotNone(seekfix.ready(mp3), "mp3 必须同步生成 .exact.m4a")
+        # 新目录内的媒体必须登记进 Studio 媒体白名单，避免工作台 403
+        self.assertTrue(studio_media.is_allowed(str((sd / raw_unit["audio"][0]["url"]).resolve())))
 
         # 学习端拿到的 course.json 必须指向精确副本，而不是裸 mp3
         _, course = self.get(f"/api/v1/course/{sid}.json")
@@ -271,7 +307,7 @@ class IngestTest(unittest.TestCase):
         second = self.wait_job(again["jobId"])
         self.assertEqual("failed", second["status"])
 
-        _, jobs = self.get("/api/v1/ingest/jobs?limit=10")
+        _, jobs = self.get("/api/v1/jobs?op=ingest&limit=10")
         ids = [row["id"] for row in jobs["jobs"]]
         self.assertIn(submitted["jobId"], ids)
         self.assertIn(again["jobId"], ids)

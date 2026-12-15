@@ -329,6 +329,7 @@
       schemaVersion: hasSubtitles ? 2 : 1, kind: 'lingua-series',
       id: course.id, title: course.title, subtitle: course.subtitle,
       mediaKind: course.mediaKind, cover: course.cover,
+      delivery: course.delivery || '',
       source: course.source || null, groups: course.groups || [],
       revision: course.revision, updatedAt: course.updatedAt,
       methods: course.methods,

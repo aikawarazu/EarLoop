@@ -84,6 +84,7 @@ def course_json(cfg, sid: str, base: str = "", relative: bool = False) -> dict:
     series["mediaKind"] = ("mixed" if "mixed" in kinds or {"audio", "video"} <= kinds
                            else "video" if "video" in kinds else "audio")
     series["generatedAt"] = date.today().isoformat()
+    series["delivery"] = store.delivery_of_units(units)
     series.pop("rev", None)
     return series
 
@@ -143,6 +144,7 @@ def index_json(cfg, base: str = "", include_zip: bool = False) -> dict:
             "subtitleUnits": s["subtitleUnits"],
             "subtitlePacks": s["subtitleUnits"],
             "mediaKind": s["mediaKind"],
+            "delivery": s.get("delivery") or "local",
             "rev": s["rev"],
             "updatedAt": s["updatedAt"],
         })

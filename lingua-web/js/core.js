@@ -209,6 +209,7 @@
       source: pkg.source || null,
       groups: pkg.groups || [],
       mediaKind: pkg.mediaKind || 'audio',
+      delivery: pkg.delivery || '',
       cover: abs(pkg.cover, base),
       revision: pkg.revision || '',
       updatedAt: pkg.updatedAt || '',

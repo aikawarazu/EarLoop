@@ -91,6 +91,8 @@ class HubServer(ThreadingHTTPServer):
     def __init__(self, addr, handler, cfg: Config):
         super().__init__(addr, handler)
         self.cfg = cfg
+        from .ingest import register_studio_roots
+        register_studio_roots(cfg)
         self.bus = EventBus()
         self.router = build_router()
         self.studio = StudioSession(
@@ -233,13 +235,22 @@ class HubServer(ThreadingHTTPServer):
         threading.Thread(target=worker, daemon=True,
                          name=f"hub-job-{job_id}").start()
 
-    def _kick_queue_locked(self, sid: str) -> None:
-        """当前任务进入终态后，启动同课程最早的 queued 任务。"""
-        if any(j.get("seriesId") == sid and j.get("status") == "running"
+    @staticmethod
+    def _queue_key(job: dict) -> str:
+        """排队的归属键：默认是课程，但导入任务在课程创建前就要能排队。
+
+        ingest 任务把 queueKey 设为任务自身 id（见 start_job 的 queue_key），
+        因此多个「添加课程」可以并行；旧任务没有 queueKey 时回落到 seriesId。
+        """
+        return str(job.get("queueKey") or job.get("seriesId") or "")
+
+    def _kick_queue_locked(self, qkey: str) -> None:
+        """当前任务进入终态后，启动同队列最早的 queued 任务。"""
+        if any(self._queue_key(j) == qkey and j.get("status") == "running"
                for j in self.jobs.values()):
             return
         waiting = [j for j in self.jobs.values()
-                   if j.get("seriesId") == sid and j.get("status") == "queued"]
+                   if self._queue_key(j) == qkey and j.get("status") == "queued"]
         waiting.sort(key=lambda j: (float(j.get("createdAt") or 0), str(j.get("id") or "")))
         if waiting:
             self._launch_locked(str(waiting[0]["id"]), waiting[0])
@@ -276,18 +287,22 @@ class HubServer(ThreadingHTTPServer):
                   calls: int = 0, meta: dict | None = None,
                   config: dict | None = None, series_title: str = "",
                   units=None, stages=None, parent_job_id: str = "",
-                  recovery_mode: str = "") -> str:
-        """后台跑整门课任务；同课程 FIFO 排队，不同课程并行。
+                  recovery_mode: str = "", queue_key: str = "") -> str:
+        """后台跑整门课任务；同队列 FIFO 排队，不同队列并行。
 
+        sid 为空（如「添加课程」在导入前还没有系列）时，queue_key 默认用
+        任务 id，避免所有导入任务被误当成同一门课串行排队。
         fn 可接收第三个参数 unit_event(unitId, patch)，用于逐课结构化上报；
         旧的两参数 fn 继续可用。
         """
         job_id = uuid.uuid4().hex[:12]
+        qkey = str(queue_key or sid or job_id)
         now = time.time()
         state = {
             "id": job_id,
             "name": name,
             "seriesId": sid,
+            "queueKey": qkey,
             "seriesTitle": str(series_title or sid),
             "op": op,
             "status": "queued",
@@ -472,7 +487,7 @@ class HubServer(ThreadingHTTPServer):
                         self._job_cancels.pop(job_id, None)
                         self._job_workers.pop(job_id, None)
                         self._job_started.discard(job_id)
-                        self._kick_queue_locked(sid)
+                        self._kick_queue_locked(qkey)
             return worker
 
         with self.jobs_lock:
@@ -481,7 +496,7 @@ class HubServer(ThreadingHTTPServer):
             self._prune_jobs_locked()
             self._save_jobs_locked(force=True)
             already = [j for j in self.jobs.values()
-                       if str(j.get("id")) != job_id and j.get("seriesId") == sid
+                       if str(j.get("id")) != job_id and self._queue_key(j) == qkey
                        and j.get("status") in job_state.ACTIVE_STATUSES]
             if not already:
                 self._launch_locked(job_id, state)
@@ -495,7 +510,7 @@ class HubServer(ThreadingHTTPServer):
             status = str(job.get("status") or "")
             if status not in job_state.ACTIVE_STATUSES:
                 return self._job_view(job)
-            sid = str(job.get("seriesId") or "")
+            qkey = self._queue_key(job)
             if status == "queued" and job_id not in self._job_started:
                 # 排队任务没有执行线程，可以立即取消并让调度器补位
                 job.update({"status": "cancelled", "cancelRequested": True,
@@ -508,7 +523,7 @@ class HubServer(ThreadingHTTPServer):
                 self._save_jobs_locked(force=True)
                 self._job_workers.pop(job_id, None)
                 self._job_started.discard(job_id)
-                self._kick_queue_locked(sid)
+                self._kick_queue_locked(qkey)
                 return self._job_view(job)
             event = self._job_cancels.get(job_id)
             if event:
@@ -551,10 +566,10 @@ class HubServer(ThreadingHTTPServer):
             data["etaSec"] = 0
             data["elapsedSec"] = int(max(0.0, finished - started))
         if data.get("status") == "queued":
-            sid = str(data.get("seriesId") or "")
+            qkey = self._queue_key(data)
             waiting = sorted(
                 [j for j in self.jobs.values()
-                 if j.get("seriesId") == sid and j.get("status") == "queued"],
+                 if self._queue_key(j) == qkey and j.get("status") == "queued"],
                 key=lambda j: (float(j.get("createdAt") or 0), str(j.get("id") or "")))
             data["queuePosition"] = next(
                 (i + 1 for i, j in enumerate(waiting)
@@ -570,6 +585,7 @@ class HubServer(ThreadingHTTPServer):
         data["needsAttention"] = job_state.needs_attention(data)
         data["ackSupported"] = True
         data.setdefault("acknowledged", False)
+        data["ok"] = str(data.get("status") or "") == "done"
         data["summary"] = job_state.one_line_summary(data)
         return data
 

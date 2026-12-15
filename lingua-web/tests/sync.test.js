@@ -111,6 +111,19 @@ test('backend course import uses the tested server for requests and relative ass
   assert.deepEqual(normalized, ['http://new.local/library/course/']);
 });
 
+test('persisted series keeps delivery metadata', async () => {
+  let saved = null;
+  const sync = loadSync({
+    saveCourse(id, payload) { saved = payload; return Promise.resolve(); },
+  });
+  await sync.persistCourse({
+    id: 's1', title: 'S1', subtitle: '', mediaKind: 'audio',
+    cover: '', delivery: 'external', source: null, groups: [],
+    revision: 'r1', updatedAt: '', methods: [], units: [],
+  });
+  assert.equal(saved.pkg.delivery, 'external');
+});
+
 test('series download reports partial failures instead of only a total count', async () => {
   const sync = loadSync();
   const progress = [];

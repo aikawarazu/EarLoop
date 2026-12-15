@@ -917,6 +917,19 @@ class StoreTest(unittest.TestCase):
         self.assertEqual("https://example.com/a.lrc", unit["audio"][0]["subtitles"][0]["file"])
         self.assertEqual("https://example.com/v.mp4", unit["video"]["url"])
         self.assertEqual([], store.load_content(self.cfg, imported["id"], unit)["text"])
+        self.assertEqual("external", imported["delivery"])
+
+    def test_delivery_of_units_classifies_media(self):
+        self.assertEqual("none", store.delivery_of_units([]))
+        self.assertEqual("local", store.delivery_of_units([
+            {"audio": [{"url": "media/a.mp3"}]}]))
+        self.assertEqual("external", store.delivery_of_units([
+            {"audio": [{"url": "https://example.com/a.mp3"}]}]))
+        self.assertEqual("mixed", store.delivery_of_units([
+            {"audio": [{"url": "media/a.mp3"},
+                       {"url": "https://example.com/b.mp3"}]}]))
+        self.assertEqual("external", store.delivery_of_units([
+            {"audio": [], "video": {"provider": "youtube"}}]))
 
     def test_import_package_persists_series_revision(self):
         imported = store.import_package(self.cfg, self.root, {

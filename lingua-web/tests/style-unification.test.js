@@ -43,7 +43,7 @@ test('index loads local unified styles and enhances exactly three selects', () =
   assert.doesNotMatch(html, /id="pch-title"/);
 });
 
-test('shared vocabulary assets load before consumers and are cached by shell v14', () => {
+test('shared vocabulary assets load before consumers and are cached by shell v15', () => {
   const html = fs.readFileSync(path.join(root, 'index.html'), 'utf8');
   const sw = fs.readFileSync(path.join(root, 'sw.js'), 'utf8');
   const select = html.indexOf('src="js/select-ui.js"');
@@ -52,12 +52,12 @@ test('shared vocabulary assets load before consumers and are cached by shell v14
 
   assert.match(html, /<link rel="stylesheet" href="css\/vocab-ui\.css">/);
   assert.ok(select >= 0 && select < vocab && vocab < core, 'vocab UI must load after select-ui and before core');
-  assert.match(sw, /var CACHE = 'lingua-shell-v14'/);
+  assert.match(sw, /var CACHE = 'lingua-shell-v15'/);
   assert.match(sw, /'\.\/js\/vocab-ui\.js'/);
   assert.match(sw, /'\.\/css\/vocab-ui\.css'/);
   assert.match(sw, /'\.\/js\/ingest\.js'/);
   assert.match(sw, /'\.\/css\/ingest\.css'/);
-  assert.doesNotMatch(sw, /lingua-shell-v13/);
+  assert.doesNotMatch(sw, /lingua-shell-v14/);
 });
 
 test('vocabulary styles use warm tokens, reset buttons and stay contained on mobile', () => {

@@ -13,6 +13,7 @@ function loadIngest(overrides = {}) {
     Promise,
     setTimeout,
     clearTimeout,
+    URLSearchParams,
     location: {
       protocol: 'http:',
       origin: 'http://localhost:31366',
@@ -159,7 +160,7 @@ test('adopts the Hub origin for the personal base when served by the Hub', async
     },
     fetch(url) {
       if (url.endsWith('/api/v1/health')) return jsonResponse({ ok: true });
-      if (url.includes('/api/v1/ingest/jobs')) return jsonResponse({ jobs: [] });
+      if (url.includes('/api/v1/jobs?op=ingest')) return jsonResponse({ jobs: [] });
       return jsonResponse({});
     },
   });
@@ -169,6 +170,27 @@ test('adopts the Hub origin for the personal base when served by the Hub', async
 
   assert.equal(setTo, 'http://localhost:31366');
   assert.equal(pushed, true);
+});
+
+test('hub token from the page URL is sent with ingest requests', async () => {
+  const calls = [];
+  const api = loadIngest({
+    location: {
+      protocol: 'http:', origin: 'http://localhost:31366',
+      href: 'http://localhost:31366/web/?token=abc', search: '?token=abc', hash: '',
+    },
+    fetch(url, opts) {
+      calls.push({ url, opts });
+      if (url.endsWith('/api/v1/health')) return jsonResponse({ ok: true });
+      return jsonResponse({ jobId: 'j1', status: 'queued', ok: true });
+    },
+  });
+
+  await api.submit({ url: 'http://example.com/a.mp4' });
+
+  const req = calls.find((c) => c.url.endsWith('/api/v1/ingest'));
+  assert.ok(req);
+  assert.equal(req.opts.headers['X-Lingua-Token'], 'abc');
 });
 
 test('HTTP errors surface the server message', async () => {

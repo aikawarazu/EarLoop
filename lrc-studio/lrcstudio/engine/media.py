@@ -27,6 +27,7 @@ TYPES = {
 
 _RANGE = re.compile(r"bytes=(\d*)-(\d*)")
 _ALLOWED: set[str] = set()
+_ROOTS: set[str] = set()
 _LOCK = threading.Lock()
 _PORT = {"value": 0}
 
@@ -41,9 +42,25 @@ def allow(path) -> str:
     return p
 
 
-def is_allowed(path: str) -> bool:
+def allow_root(path) -> str:
+    """登记一个媒体根目录；目录下新生成的文件无需逐个 allow。
+
+    Hub 导入课程后会把 <course>/media 登记进来，这样 seekfix 生成的
+    .exact.m4a、海报、后补字幕等新文件不会因为没登记而 403。
+    """
+    p = str(Path(path).resolve())
     with _LOCK:
-        return path in _ALLOWED
+        _ROOTS.add(p)
+    return p
+
+
+def is_allowed(path: str) -> bool:
+    target = Path(path).resolve()
+    with _LOCK:
+        if str(target) in _ALLOWED:
+            return True
+        return any(target == Path(root) or Path(root) in target.parents
+                   for root in _ROOTS)
 
 
 def set_port(port: int) -> None:

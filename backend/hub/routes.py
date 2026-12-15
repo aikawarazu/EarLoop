@@ -43,7 +43,6 @@ def build_router() -> Router:
     r.add("GET", r"/api/v1/jobs", "v1_jobs")
     r.add("GET", r"/api/v1/jobs/(?P<job>[^/]+)", "v1_job")
     r.add("GET", r"/api/v1/ingest/capabilities", "v1_ingest_capabilities")
-    r.add("GET", r"/api/v1/ingest/jobs", "v1_ingest_jobs")
     r.add("GET", r"/api/v1/series/(?P<sid>[^/]+)/estimate", "v1_estimate")
     r.add("GET", r"/api/v1/series/(?P<sid>[^/]+)/units/(?P<uid>[^/]+)/paths", "v1_paths")
     r.add("GET", r"/api/v1/series/(?P<sid>[^/]+)/units/(?P<uid>[^/]+)/subtitles", "v1_subtitles")
