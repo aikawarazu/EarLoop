@@ -202,8 +202,22 @@
     }, baseUrl);
     var nu = norm.units[0];
     if (!nu) return unit;
+    /* 已离线化的媒体：episode 里的网络地址会把 idb: 引用冲掉，
+       于是刚缓存好的一期在断网刷新后又变回一个 404 的 http 地址。
+       这里按轨道顺序把本地 idb: 引用（以及缓存的源地址）保留下来。 */
+    var previous = unit.tracks || [];
+    var merged = nu.tracks.length ? nu.tracks : unit.tracks;
+    merged.forEach(function (tr, i) {
+      var old = previous[i];
+      if (!old || String(old.url || '').indexOf('idb:') !== 0) return;
+      if (old.srcUrl && old.srcUrl !== tr.url) return;   // 源地址变了：旧 Blob 不再代表这一期
+      tr.url = old.url;
+      tr.cached = true;
+      tr.srcUrl = old.srcUrl || '';
+      if (old.size) tr.size = old.size;
+    });
     /* 就地替换字段，保持 App 持有的 unit 引用不变 */
-    unit.tracks = nu.tracks.length ? nu.tracks : unit.tracks;
+    unit.tracks = merged;
     unit.trackIndex = 0;
     unit.subtitleDefs = nu.subtitleDefs;
     unit.segments = null;
@@ -268,6 +282,7 @@
       return C.saveMedia(key, blob).then(function () {
         tr.url = 'idb:' + key;
         tr.cached = true;
+        tr.srcUrl = url;      // 记住原始网络地址，episode 合并时才知道 Blob 是否还对应这一期
         tr.size = blob.size;
         unit.tracks[unit.trackIndex || 0] = tr;
         return 'idb:' + key;
@@ -341,6 +356,7 @@
           audio: (u.tracks || []).map(function (t, audioIndex) {
             return {
               url: t.url, label: t.label, kind: t.kind || u.mediaKind,
+              srcUrl: t.srcUrl || '',
               poster: t.poster || u.poster, lrc: t.lrc || '',
               subtitles: (u.subtitleDefs || []).filter(function (st) {
                 return st.audioIndex === audioIndex;

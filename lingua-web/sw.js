@@ -1,17 +1,21 @@
-/* sw.js · v17 — 只缓存同源 app shell。
+/* sw.js — 只缓存同源 app shell。
+   SHELL 与 CACHE 不再手写：由 scripts/gen-sw-shell.js 从 index.html（以及 manifest 图标）
+   生成，缓存名是清单内容的哈希，改代码或加文件都会自动换缓存名。
+   改完前端跑一次 `node scripts/gen-sw-shell.js`；`node --test lingua-web/tests` 会校验一致性。
    同步服务器（跨域 /api、/library）一律不拦：期数据由 LSync 写 IndexedDB，媒体 Blob 也进 IndexedDB，
    这样换服务器地址后缓存不会指向旧主机。 */
-var CACHE = 'lingua-shell-v17';
+/* sw-shell:begin · 由 scripts/gen-sw-shell.js 生成，勿手改 */
+var CACHE = 'lingua-shell-462e8c33';
 var SHELL = [
-  './', './index.html',
-  './css/app.css', './css/study.css', './css/theme-warm.css',
-  './css/select-ui.css', './css/vel-unified.css', './css/source-dock.css', './css/vocab-ui.css',
-  './css/ingest.css',
-  './js/select-ui.js', './js/vocab-ui.js', './js/core.js', './js/player.js', './js/sync.js', './js/modes.js', './js/study-ui.js',
-  './js/app.js', './js/ingest.js', './js/learn.js', './js/collections.js', './js/methods.js',
-  './manifest.webmanifest',
-  './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'
+  './', './index.html', './manifest.webmanifest', './icons/icon-192.png', './css/app.css',
+  './css/study.css', './css/theme-warm.css', './css/select-ui.css', './css/vel-unified.css',
+  './css/source-dock.css', './css/vocab-ui.css', './css/ingest.css', './js/study-ui.js',
+  './js/select-ui.js', './js/vocab-ui.js', './js/core.js', './js/plan.js', './js/player.js',
+  './js/sync.js', './js/modes.js', './js/app.js', './js/ingest.js', './js/learn.js',
+  './js/plan-ui.js', './js/collections.js', './js/methods.js', './icons/icon-512.png',
+  './icons/icon-maskable-512.png'
 ];
+/* sw-shell:end */
 
 self.addEventListener('install', function (e) {
   e.waitUntil(

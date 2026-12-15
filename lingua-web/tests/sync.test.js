@@ -367,3 +367,52 @@ test('server posMs restores second-level resume and last position', () => {
   );
 });
 
+
+test('merging a fresh episode keeps the offline idb: media reference', () => {
+  const LSync = loadSync({
+    normalizePackage(pkg) {
+      return {
+        units: (pkg.units || []).map((u) => ({
+          id: u.id,
+          tracks: (u.audio || []).map((a) => ({ url: a.url, label: a.label, srcUrl: a.srcUrl || '' })),
+          subtitleDefs: [], segments: null,
+        })),
+      };
+    },
+  });
+  const course = { id: 'c1', syncBase: 'http://hub/library/c1/' };
+  const media = 'http://hub/library/c1/media/lesson.mp4';
+  const u = unit('u1', [{ url: 'idb:sync:c1/u1/lesson.mp4', cached: true, srcUrl: media }]);
+
+  LSync.mergeEpisode(course, u, { id: 'u1', audio: [{ url: media, label: '原声' }], subtitles: [] });
+  assert.equal(u.tracks[0].url, 'idb:sync:c1/u1/lesson.mp4',
+    '断网刷新时不能把已缓存的 idb: 引用覆盖成网络地址');
+  assert.equal(u.tracks[0].cached, true);
+});
+
+test('a changed episode media url drops the stale offline blob', () => {
+  const LSync = loadSync({
+    normalizePackage(pkg) {
+      return {
+        units: (pkg.units || []).map((u) => ({
+          id: u.id,
+          tracks: (u.audio || []).map((a) => ({ url: a.url, label: a.label, srcUrl: a.srcUrl || '' })),
+          subtitleDefs: [], segments: null,
+        })),
+      };
+    },
+  });
+  const course = { id: 'c1', syncBase: 'http://hub/library/c1/' };
+  const u = unit('u1', [{
+    url: 'idb:sync:c1/u1/lesson.mp4', cached: true,
+    srcUrl: 'http://hub/library/c1/media/lesson.mp4',
+  }]);
+
+  LSync.mergeEpisode(course, u, {
+    id: 'u1',
+    audio: [{ url: 'http://hub/library/c1/media/lesson-v2.mp4', label: '原声' }],
+    subtitles: [],
+  });
+  assert.equal(u.tracks[0].url, 'http://hub/library/c1/media/lesson-v2.mp4');
+  assert.notEqual(u.tracks[0].cached, true);
+});

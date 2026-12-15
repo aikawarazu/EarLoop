@@ -418,10 +418,6 @@
 .hl-pop-act.primary:hover { border-color: var(--a2); background: var(--a2); color: #fff; }
 .vw-action.primary { border-color: var(--a2); background: var(--a2); color: #fff; }
 .vw-action.primary:hover { border-color: var(--a2); background: var(--a2); color: #fff; }
-:root[data-theme="midnight"] .hl-pop-act.primary { border-color: var(--a2); background: var(--a2); color: var(--bg); }
-:root[data-theme="midnight"] .hl-pop-act.primary:hover { border-color: var(--a2); background: var(--a2); color: var(--bg); }
-:root[data-theme="midnight"] .vw-action.primary { border-color: var(--a2); background: var(--a2); color: var(--bg); }
-:root[data-theme="midnight"] .vw-action.primary:hover { border-color: var(--a2); background: var(--a2); color: var(--bg); }
 
 #view-study .seg-list .seg {
   display: block;
@@ -507,7 +503,7 @@
   display: flex; align-items: baseline; gap: 10px;
   padding: 4px 2px 8px; color: var(--a2); font-size: 13px;
 }
-#view-study .seg-list .seg-chapter-head span { color: var(--muted); font-size: 11px; }
+#view-study .seg-list .seg-chapter-head span { color: var(--tx2); font-size: 11px; }
 #view-study .seg-list .seg-chapter-head { cursor: pointer; }
 #view-study .seg-list .seg-chapter-head:hover { background: var(--a-soft); border-radius: 6px; }
 #view-study .seg-list .seg-chapter.active > .seg-chapter-head {

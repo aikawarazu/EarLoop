@@ -829,11 +829,15 @@ test('dictation tab removes the answer from transcript and cue DOM until switchi
 });
 
 test('theme control toggles and persists both themes', () => {
+  // 老版本存下来的是 slate：先归一到 warm，再在 warm / paper 之间循环
   const app = bootApp({ theme: 'slate' });
+  assert.equal(app.context.document.documentElement.getAttribute('data-theme'), 'warm');
   app.getElement('btn-theme').onclick();
   assert.equal(app.state.settings.theme, 'paper');
+  assert.equal(app.context.document.documentElement.getAttribute('data-theme'), 'paper');
   app.getElement('btn-theme').onclick();
-  assert.equal(app.state.settings.theme, 'slate');
+  assert.equal(app.state.settings.theme, 'warm');
+  assert.equal(app.context.document.documentElement.getAttribute('data-theme'), 'warm');
 });
 
 test('seek slider maps its range to media duration', () => {

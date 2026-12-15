@@ -536,11 +536,27 @@
     return S().screenVocab;
   }
 
+  /* 主题档位与 theme-warm.css 的变量表一一对应：warm（默认）/ paper。
+     老版本存下来的 slate / midnight 在这里归一到 warm，不让页面上出现没有变量的档位。 */
+  var THEMES = ['warm', 'paper'];
+  var THEME_ALIAS = { slate: 'warm', default: 'warm', warm: 'warm', paper: 'paper' };
+
+  function normalizeTheme(name) {
+    var key = String(name || '').trim().toLowerCase();
+    return THEME_ALIAS[key] || THEMES[0];
+  }
+
   function setTheme(name) {
-    S().theme = String(name || 'slate');
+    S().theme = normalizeTheme(name);
     C.save();
     document.documentElement.setAttribute('data-theme', S().theme);
     return S().theme;
+  }
+
+  function nextTheme(name) {
+    var list = THEMES;
+    var i = list.indexOf(normalizeTheme(name));
+    return list[(i + 1) % list.length];
   }
 
   /* ---------- 字幕悬浮讲解索引 ---------- */
@@ -656,6 +672,7 @@
     cycleCloze: cycleCloze, setSubScale: setSubScale, setSubPos: setSubPos,
     togglePauseEach: togglePauseEach, setLoopCount: setLoopCount, cycleLoopCount: cycleLoopCount,
     toggleScreenVocab: toggleScreenVocab, setTheme: setTheme,
+    themes: THEMES.slice(), normalizeTheme: normalizeTheme, nextTheme: nextTheme,
     annotationIndex: annotationIndex, lookupAnnotations: lookupAnnotations,
     explainAt: explainAt, annotationHtml: annotationHtml
   };

@@ -1,8 +1,15 @@
 /* theme-warm.css — 逆向原站（VEL）后的视觉体系
    暖奶油底 / 焦糖橙强调 / 大圆角 / 柔和阴影 / 语义化状态色。
-   在 app.css 与 study.css 之后加载，统一覆盖旧深色主题。 */
+   在 app.css 与 study.css 之后加载，统一覆盖旧深色主题。
 
-:root:not([data-theme="paper"]):not([data-theme="midnight"]) {
+   这里是本项目【唯一的主题变量表】：warm（默认）/ paper 两档。
+   - 其它文件只写组件规则，通过 var() 取值，不再各写一份变量；
+   - 任何不认识的 data-theme 值都会回落到 warm（`:root` 兜底），
+     老版本 localStorage 里的 slate / midnight 不会变成「无变量」；
+   - 切换按钮与 settings.theme 的取值见 js/modes.js 的 THEMES。 */
+
+:root,
+:root[data-theme="warm"] {
   --bg: #f6efe4;
   --panel: #fffaf3;
   --panel2: #f8efe2;

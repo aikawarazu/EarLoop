@@ -52,12 +52,13 @@ test('shared vocabulary assets load before consumers and are cached by shell v15
 
   assert.match(html, /<link rel="stylesheet" href="css\/vocab-ui\.css">/);
   assert.ok(select >= 0 && select < vocab && vocab < core, 'vocab UI must load after select-ui and before core');
-  assert.match(sw, /var CACHE = 'lingua-shell-v17'/);
+  // 缓存名现在由 scripts/gen-sw-shell.js 按内容哈希生成，见 sw-shell.test.js
+  assert.match(sw, /var CACHE = 'lingua-shell-[0-9a-f]{8}'/);
   assert.match(sw, /'\.\/js\/vocab-ui\.js'/);
   assert.match(sw, /'\.\/css\/vocab-ui\.css'/);
   assert.match(sw, /'\.\/js\/ingest\.js'/);
   assert.match(sw, /'\.\/css\/ingest\.css'/);
-  assert.doesNotMatch(sw, /lingua-shell-v16/);
+  assert.doesNotMatch(sw, /lingua-shell-v\d+/);
 });
 
 test('vocabulary styles use warm tokens, reset buttons and stay contained on mobile', () => {
@@ -265,11 +266,8 @@ test('hover popovers show full details and use a subtle footer close instead of 
 test('primary vocabulary actions keep WCAG AA contrast in default and hover states', () => {
   const css = fs.readFileSync(path.join(root, 'css/vocab-ui.css'), 'utf8');
   const themeWarm = fs.readFileSync(path.join(root, 'css/theme-warm.css'), 'utf8');
-  const study = fs.readFileSync(path.join(root, 'css/study.css'), 'utf8');
   const primary = css.match(/^\.vw-action\.primary\s*\{([^}]*)\}/m);
   const hover = css.match(/^\.vw-action\.primary:hover\s*\{([^}]*)\}/m);
-  const midnightPrimary = css.match(/:root\[data-theme="midnight"\]\s+\.vw-action\.primary\s*\{([^}]*)\}/);
-  const midnightHover = css.match(/:root\[data-theme="midnight"\]\s+\.vw-action\.primary:hover\s*\{([^}]*)\}/);
 
   assert.ok(primary && hover, 'expected default and hover styles for the primary action');
   assert.match(primary[1], /background:\s*var\(--a2\)/);
@@ -277,37 +275,19 @@ test('primary vocabulary actions keep WCAG AA contrast in default and hover stat
   assert.match(hover[1], /background:\s*var\(--a2\)/);
   assert.match(hover[1], /color:\s*#fff\s*;/i);
 
-  const warm = declarationBlock(themeWarm, ':root:not([data-theme="paper"]):not([data-theme="midnight"])');
-  const studyPaper = declarationBlock(study, ':root[data-theme="paper"]');
-  const themePaper = declarationBlock(themeWarm, ':root[data-theme="paper"]');
-  const midnight = declarationBlock(study, ':root[data-theme="midnight"]');
+  // 两档主题的变量都只在 theme-warm.css 里，所以对比度也从这一份文件量
+  const warm = declarationBlock(themeWarm, ':root[data-theme="warm"]');
+  const paper = declarationBlock(themeWarm, ':root[data-theme="paper"]');
   const cases = [
     { name: 'warm', foreground: '#fff', background: hexToken(warm, '--a2'), expectedBackground: '#a85c10' },
-    { name: 'study paper override', foreground: '#fff', background: hexToken(studyPaper, '--a2'), expectedBackground: '#b45309' },
-    { name: 'theme paper', foreground: '#fff', background: hexToken(themePaper, '--a2'), expectedBackground: '#244b40' },
-    {
-      name: 'midnight',
-      foreground: hexToken(midnight, '--bg'),
-      background: hexToken(midnight, '--a2'),
-      expectedForeground: '#06090f',
-      expectedBackground: '#ffc857',
-    },
+    { name: 'paper', foreground: '#fff', background: hexToken(paper, '--a2'), expectedBackground: '#244b40' },
   ];
 
   for (const scenario of cases) {
-    if (scenario.expectedForeground) {
-      assert.equal(scenario.foreground, scenario.expectedForeground);
-    }
     assert.equal(scenario.background, scenario.expectedBackground);
     const ratio = contrastRatio(scenario.foreground, scenario.background);
     assert.ok(ratio >= 4.5, `${scenario.name} contrast ${ratio.toFixed(2)} must be at least 4.5`);
   }
-
-  assert.ok(midnightPrimary && midnightHover, 'expected midnight overrides for default and hover primary actions');
-  assert.match(midnightPrimary[1], /background:\s*var\(--a2\)/);
-  assert.match(midnightPrimary[1], /color:\s*var\(--bg\)/);
-  assert.match(midnightHover[1], /background:\s*var\(--a2\)/);
-  assert.match(midnightHover[1], /color:\s*var\(--bg\)/);
 });
 
 test('dock styling uses shared theme tokens and no external resources', () => {

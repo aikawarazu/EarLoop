@@ -146,6 +146,9 @@
           variant: a.variant || ('t' + k),
           label: a.label || a.variant || ('音轨 ' + (k + 1)),
           url: abs(a.url, base),
+          /* 离线化后 url 是 idb: 引用；srcUrl 记住原始网络地址，
+             供 sync.js 合并单期时判断这份 Blob 是否还对应同一期媒体。 */
+          srcUrl: a.srcUrl || '',
           lrc: abs(a.lrc, base),
           kind: a.kind || u.mediaKind || pkg.mediaKind || (/\.(mp4|webm|m4v|mov|ogv)(\?|$)/i.test(a.url || '') ? 'video' : 'audio'),
           poster: abs(a.poster || u.poster, base),
@@ -344,7 +347,7 @@
         rate: 1, subMode: 'both', loop: 'off', mediaKeyNav: true, wordHighlight: false,
         pauseEach: false, loopCount: 1, subPos: 'below', subScale: 1,
         wordOffset: 0, screenVocab: false, autoNext: false, clozeLevel: 2,
-        subGranularity: 'sentence', syncBase: 'http://langsync.local:31366', theme: 'slate',
+        subGranularity: 'sentence', syncBase: 'http://langsync.local:31366', theme: 'warm',
         /* CEFR 难度勾选：默认全选；旧教材未标注 level 的条目始终显示 */
         levels: { A1: true, A2: true, B1: true, B2: true, C1: true, C2: true }
       },

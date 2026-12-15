@@ -208,7 +208,7 @@
           return App.subGranularity === 'chapter' ? chapterForSegment(i) : null;
         }
       });
-      window.LModes.setTheme(st.settings.theme || 'slate');
+      window.LModes.setTheme(st.settings.theme || 'warm');
     }
     if (window.LStudyUI) window.LStudyUI.init({
       unit: function () { return App.unit; },
@@ -3029,8 +3029,9 @@
     };
     $('#btn-theme').onclick = function () {
       if (!window.LModes) return;
-      var next = document.documentElement.dataset.theme === 'slate' ? 'paper' : 'slate';
+      var next = window.LModes.nextTheme(document.documentElement.dataset.theme);
       window.LModes.setTheme(next);
+      toast(next === 'paper' ? '主题：纸白' : '主题：暖色');
     };
     $('#btn-level').onclick = openLevelFilter;
     $('#btn-pdf').onclick = openPdfOptions;
