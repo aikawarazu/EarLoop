@@ -375,7 +375,9 @@ body.sub-inside .cue .cue-en { color: var(--tx); text-shadow: none; }
 
 /* ---- 原站骨架的暖色收尾：作用域限定在学习页，避免影响库页 / 弹窗 ---- */
 #view-study {
-  --a:#b57335; --a2:#a45d18; --a-soft:#faead4; --a-line:#dcb27c;
+  /* 原 #a45d18 在 --a-soft #faead4 上只有 4.28:1（轨道/缓存展开态、rail 选中态）；
+     压深到 #9c5208 后 ≥4.9:1，满足正文 4.5:1。 */
+  --a:#b57335; --a2:#9c5208; --a-soft:#faead4; --a-line:#dcb27c;
   font-size:16px;
 }
 #view-study .study-back:hover { background:var(--a-soft); color:var(--a2); border-color:var(--a-line); }

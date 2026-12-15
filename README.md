@@ -119,6 +119,17 @@ Windows 也可以直接运行 `lingua-android/startSync.bat`，它会拉起同�
 - 旧根级静态 URL 改为 `/legacy/<序号>/<文件>`；`/ui` 重定向到 `/admin/`
 - 鉴权：静态 Token，单用户场景
 
+## 测试
+
+```bash
+python -m unittest discover -s backend/tests -t .          # Hub（239）
+node --test lingua-web/tests/*.test.js                     # 网页端（Node 18+ / 22）
+cd lrc-studio/tests && PYTHONPATH=.. python -m unittest discover -s . -t . -p "test_*.py"   # 字幕台（82）
+```
+
+`node --test` 从 Node 22 起不再接受目录参数（`node --test lingua-web/tests` 会报
+`Cannot find module ... MODULE_NOT_FOUND`），必须显式给文件或 glob。
+
 ## 学习进度怎么同步
 
 服务端 `data/progress.json` 是唯一的合并权威，手机和网页各自只上传「本机贡献」：

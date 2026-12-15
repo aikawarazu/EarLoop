@@ -32,6 +32,17 @@
     }
     return p;
   }
+  /* 续播落位后浏览器不会再补发 timeupdate（暂停态尤其），
+     进度条／填充／时间标签必须显式按落位点重画，否则一直停在 00:00。 */
+  function refreshPlaybackPosition(t) {
+    var d = App.player.duration();
+    if (!isFinite(t) || t < 0) t = 0;
+    var cur = $('#time-cur');
+    if (cur) cur.textContent = fmt(t);
+    var seek = $('#seek');
+    if (seek && isFinite(d) && d > 0) seek.value = String(Math.round(t / d * 1000));
+    renderSeekProgress(t, d);
+  }
   function fmtDate(v) {
     if (!v) return '—';
     var d = new Date(v);
@@ -1091,7 +1102,14 @@
       var us = C.progressState(c.id, u.id);
       var d = App.player.duration();
       var restoreSeek = null;
-      if (!o.noResume && us.pos > 0 && us.pos < (d || 1e9)) restoreSeek = afterSeek(us.pos);
+      if (!o.noResume && us.pos > 0 && us.pos < (d || 1e9)) {
+        restoreSeek = afterSeek(us.pos, function () {
+          var landed = typeof App.player.currentTime === 'function' ? App.player.currentTime() : us.pos;
+          refreshPlaybackPosition(landed);
+          // 同步当前句／大字幕卡：暂停态下同样没有 timeupdate，靠这一拍补上
+          if (typeof App.player.tick === 'function') App.player.tick();
+        });
+      }
       updateControls(); renderPanel();
       // 播放中切到下一期时延续播放状态；从目录进入则保持暂停。
       // 有恢复进度时先等 seek 落位，避免从旧位置续播。

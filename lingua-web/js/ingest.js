@@ -298,7 +298,7 @@
   function actionsHTML(job) {
     var out = '';
     if (active(job) && job.status !== 'cancelling') {
-      out += '<button class="btn xs ghost" data-ingest-act="cancel" data-job="' + esc(job.id) + '">取消</button>';
+      out += '<button class="btn xs ghost" data-ingest-act="cancel" data-job="' + esc(job.id) + '">停止任务</button>';
     }
     if (job.status === 'failed' || job.status === 'interrupted' || job.status === 'cancelled') {
       out += '<button class="btn xs" data-ingest-act="retry" data-job="' + esc(job.id) + '">重试</button>';

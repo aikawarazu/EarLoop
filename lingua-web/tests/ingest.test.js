@@ -63,6 +63,13 @@ test('status labels and job details are user facing', () => {
   assert.equal(api.fmtBytes(900), '900 B');
 });
 
+test('task card stop action is labelled differently from the form cancel', () => {
+  assert.match(CODE, /data-ingest-act="cancel"[^>]*>停止任务<\/button>/);
+  assert.doesNotMatch(CODE, /data-ingest-act="cancel"[^>]*>取消<\/button>/);
+  assert.match(CODE, /id="ingest-url-cancel"[^>]*>取消<\/button>/);
+  assert.match(CODE, /id="ingest-file-cancel"[^>]*>取消<\/button>/);
+});
+
 test('warnings from result and unit states are deduplicated', () => {
   const api = loadIngest();
   const warnings = api.jobWarnings({

@@ -155,21 +155,36 @@
   #view-study .control-item { min-width:44px; }
   #view-study .control-item--play { min-width:52px; }
 }
+@media (max-width:1039px) {
+  /* 641–1039：左右两组各只有 ~260px，原来 overflow-x:auto 且滚动条隐藏、
+     没有渐隐提示，等于把「AB / 复读 / 盲听 / 缓存」藏起来。改为组内换行，
+     所有控件都在一屏内，不再需要横向滑动。 */
+  #view-study .learn-control-dock__group:not(.learn-control-dock__group--center) {
+    flex-wrap: wrap;
+    row-gap: 6px;
+    justify-content: flex-start;
+    overflow: visible;
+  }
+}
 @media (max-width:960px) {
   #view-study .learn-control-dock__actions--wide {
     display:grid; grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);
-    align-items:start; justify-content:normal; gap:8px; padding:4px 8px 8px;
+    align-items:start; justify-content:normal; gap:8px; padding:2px 6px 4px; row-gap:4px;
   }
   #view-study .learn-control-dock__actions--wide::-webkit-scrollbar { display:none; }
-  #view-study .learn-control-dock__group { min-width:0; }
-  #view-study .learn-control-dock__group:not(.learn-control-dock__group--center) {
-    justify-content:flex-start; overflow-x:auto; overflow-y:hidden; scrollbar-width:none;
-    -webkit-mask-image:none; mask-image:none;
-  }
+  #view-study .learn-control-dock__group { min-width:0; gap:2px; }
   #view-study .learn-control-dock__group:not(.learn-control-dock__group--center)::-webkit-scrollbar { display:none; }
   #view-study .learn-control-dock__group:not(.learn-control-dock__group--center) .control-item { flex:0 0 auto; }
   #view-study .learn-control-dock__group--center { justify-content:center; overflow:visible; }
   #view-study .learn-control-dock__divider { display:none; }
+  /* 换行后底栏会占掉两行：按钮与标签压小一档，给字幕区留出高度 */
+  #view-study .control-item { min-width:40px; gap:2px; }
+  #view-study .control-item--play { min-width:46px; }
+  #view-study .dock-control-btn { width:30px; height:30px; }
+  #view-study .control-item--play .dock-control-btn { width:38px; height:38px; }
+  #view-study .dock-control-btn svg { width:15px; height:15px; }
+  #view-study .dock-control-label { font-size:9px; }
+  #view-study .learn-control-dock__meta { padding:4px 12px 0; }
 }
 @media (max-width:640px) {
   /* 390 宽：控制条原来是一条 952px 的横滑带，倍速/盲听/复读/AB 全在屏外。
