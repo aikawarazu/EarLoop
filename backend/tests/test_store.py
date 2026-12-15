@@ -931,6 +931,13 @@ class StoreTest(unittest.TestCase):
         self.assertEqual("external", store.delivery_of_units([
             {"audio": [], "video": {"provider": "youtube"}}]))
 
+    def test_import_package_rolls_back_when_course_has_no_units(self):
+        root = self.root / "empty-pack"
+        root.mkdir()
+        with self.assertRaises(ValueError):
+            store.import_package(self.cfg, root, {"title": "空课程包", "units": []})
+        self.assertEqual([], store.list_series_dirs(self.cfg))
+
     def test_import_package_persists_series_revision(self):
         imported = store.import_package(self.cfg, self.root, {
             "id": "revision-pack", "title": "Revision Pack",
@@ -1046,9 +1053,13 @@ class StoreTest(unittest.TestCase):
         self.assertTrue(course["units"][0]["audio"][0]["url"].startswith("http://h/library/x/"))
         rel = pack.course_json(self.cfg, s["id"], relative=True)
         self.assertTrue(rel["units"][0]["audio"][0]["url"].startswith("media/"))
+        # 绝对 URL 改写后仍要按原始相对地址判断交付形态，否则本地课会被标成外链
+        self.assertEqual("local", course["delivery"])
+        self.assertEqual("local", rel["delivery"])
         idx = pack.index_json(self.cfg)
         self.assertEqual(idx["courses"][0]["kind"], "json")
         self.assertEqual(idx["courses"][0]["units"], 1)
+        self.assertEqual("local", idx["courses"][0]["delivery"])
 
     def test_zip_roundtrip(self):
         s = store.create_series(self.cfg, "Zip")

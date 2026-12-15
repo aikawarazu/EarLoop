@@ -776,6 +776,44 @@ test('blind listening control updates the active learning mode', () => {
   assert.equal(app.state.settings.subMode, 'both');
 });
 
+test('blind mode removes the answer from transcript, cue and key-word DOM', async () => {
+  const app = bootSegmentedStudy({ screenVocab: true }, null, {
+    loadStudyUI: true,
+    unitContent: { words: [{ word: 'Secret', seg: 0, meanings: [{ meaning: '秘密' }] }], phrases: [], grammar: [] },
+    segments: [{ index: 0, start: 0, end: 1, en: 'Secret sentence.', zh: '秘密句子。' }],
+  });
+  await new Promise(setImmediate);
+  assert.match(app.getElement('seg-list').innerHTML, /Secret/);
+  assert.match(app.getElement('cue-card').innerHTML, /Secret/);
+  assert.match(app.getElement('vocab-rail').innerHTML, /Secret/);
+
+  app.getElement('btn-blind').click();
+  assert.equal(app.context.LModes.get(), 'blind');
+  assert.doesNotMatch(app.getElement('seg-list').innerHTML, /Secret|秘密/);
+  assert.doesNotMatch(app.getElement('cue-card').innerHTML, /Secret|秘密/);
+  assert.doesNotMatch(app.getElement('vocab-rail').innerHTML, /Secret/);
+
+  app.getElement('btn-blind').click();
+  assert.match(app.getElement('seg-list').innerHTML, /Secret/);
+  assert.match(app.getElement('cue-card').innerHTML, /Secret/);
+});
+
+test('dictation tab removes the answer from transcript and cue DOM until switching out', async () => {
+  const app = bootSegmentedStudy({}, null, {
+    loadStudyUI: true,
+    segments: [{ index: 0, start: 0, end: 1, en: 'Secret sentence.', zh: '秘密句子。' }],
+  });
+  await new Promise(setImmediate);
+  assert.match(app.getElement('seg-list').innerHTML, /Secret/);
+
+  app.context.LApp.setTab('dictation');
+  assert.doesNotMatch(app.getElement('seg-list').innerHTML, /Secret|秘密/);
+  assert.doesNotMatch(app.getElement('cue-card').innerHTML, /Secret|秘密/);
+
+  app.context.LApp.setTab('text');
+  assert.match(app.getElement('seg-list').innerHTML, /Secret/);
+});
+
 test('theme control toggles and persists both themes', () => {
   const app = bootApp({ theme: 'slate' });
   app.getElement('btn-theme').onclick();
@@ -2949,6 +2987,79 @@ test('automatic material updates can be disabled in settings', () => {
 
   assert.equal(app.state.sync.autoUpdate, false);
   assert.match(app.getElement('sync-strip').innerHTML, /自动检查：关/);
+});
+
+test('failed material sync reports a failed badge instead of a green connection', async () => {
+  const app = bootApp();
+  app.state.sync.base = 'http://langsync.local:31366';
+  app.state.sync.revision = 'r0';
+  app.state.sync.lastSync = 0;
+  app.context.LSync = {
+    base() { return app.state.sync.base; },
+    checkUpdates() { return Promise.reject(new Error('网络不可达')); },
+    importSeries() { return Promise.resolve(); },
+  };
+  app.context.LCore.listCourses = () => Promise.resolve(['s1']);
+  app.context.LCore.getCourse = () => Promise.resolve({ origin: 'sync' });
+
+  app.getElement('btn-sync-materials').click();
+  await new Promise(setImmediate);
+  await new Promise(setImmediate);
+
+  const html = app.getElement('sync-strip').innerHTML;
+  assert.doesNotMatch(html, /dot ok/);
+  assert.match(html, /连接失败/);
+  assert.equal(app.state.sync.lastSync, 0);
+  assert.equal(app.state.sync.revision, 'r0');
+});
+
+test('successful material check clears the failed badge and records the sync time', async () => {
+  const app = bootApp();
+  app.state.sync.base = 'http://langsync.local:31366';
+  app.state.sync.lastSync = 0;
+  app.state.sync.lastSyncError = '网络不可达';
+  app.state.sync.lastSyncErrorAt = Date.now();
+  app.context.LSync = {
+    base() { return app.state.sync.base; },
+    checkUpdates() { return Promise.resolve({ revision: 'r1', changed: [], full: false }); },
+  };
+  app.context.LCore.listCourses = () => Promise.resolve([]);
+
+  app.getElement('btn-sync-materials').click();
+  await new Promise(setImmediate);
+  await new Promise(setImmediate);
+
+  const html = app.getElement('sync-strip').innerHTML;
+  assert.match(html, /dot ok/);
+  assert.match(html, /已连接/);
+  assert.doesNotMatch(html, /连接失败/);
+  assert.ok(app.state.sync.lastSync > 0);
+});
+
+test('saving a resource address reports the real request result', async () => {
+  const app = bootApp();
+  let fail = false;
+  app.context.LSync = {
+    base() { return app.state.sync.base || ''; },
+    setBase(url) { app.state.sync.base = url; return url; },
+    listBackendCourses() {
+      return fail ? Promise.reject(new Error('HTTP 502')) : Promise.resolve([]);
+    },
+  };
+
+  app.getElement('btn-sync').click();
+  app.getElement('sync-base').value = 'http://hub.local:31366';
+  app.getElement('sync-save').click();
+  await new Promise(setImmediate);
+  await new Promise(setImmediate);
+  assert.match(app.getElement('sync-status').innerHTML, /已连接/);
+
+  fail = true;
+  app.getElement('sync-base').value = 'http://hub.local:31366';
+  app.getElement('sync-save').click();
+  await new Promise(setImmediate);
+  await new Promise(setImmediate);
+  assert.match(app.getElement('sync-status').innerHTML, /读取失败/);
 });
 
 

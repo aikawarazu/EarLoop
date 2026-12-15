@@ -106,6 +106,10 @@ def delivery_of_units(units: list[dict] | None) -> str:
     return "none"
 
 
+# 旧分支使用的名字；语义与 delivery_of_units 完全一致。
+media_delivery = delivery_of_units
+
+
 def natkey(text: str):
     return [int(x) if x.isdigit() else x.lower()
             for x in re.split(r"(\d+)", str(text or ""))]
@@ -1106,14 +1110,25 @@ def _put_subtitle_pack(track: dict, pack: dict) -> None:
 
 
 def import_package(cfg, root: Path, course: dict) -> dict:
-    """把一个 langstu/LRC Studio 课程包导入 data/courses/<sid>/。"""
+    """把一个 langstu/LRC Studio 课程包导入 data/courses/<sid>/。
+
+    先在新建的 sid 目录里构建，任一步失败就整个目录回收，避免留下半成品系列。
+    """
     if not isinstance(course, dict) or not course.get("title"):
         raise ValueError("不是合法的课程包（缺 title）")
     root = Path(root)
     sid = unique_sid(cfg, course.get("id") or course.get("title"))
     sd = series_dir(cfg, sid)
     ensure_layout(sd)
+    try:
+        return _import_package_into(cfg, root, course, sid, sd)
+    except Exception:
+        shutil.rmtree(sd, ignore_errors=True)
+        invalidate()
+        raise
 
+
+def _import_package_into(cfg, root: Path, course: dict, sid: str, sd: Path) -> dict:
     series = {
         "schemaVersion": SCHEMA,
         "specVersion": "1.0",

@@ -32,6 +32,7 @@
     mistakeQuery: '', mistakeOnlyOpen: true,
     searchQuery: '', searchResults: [], searchRunning: false, searchToken: 0,
     dictSeg: -1, dictInput: '', dictResult: null, dictHint: false, dictReveal: false,
+    dictMaskReveal: null,
     shadowSeg: -1, shadowPhase: '', shadowUrl: '', shadowAt: 0, shadowTimer: null,
     lastT: null, accSec: 0
   };
@@ -66,6 +67,7 @@
 
   function onReady() {
     S.dictSeg = -1; S.dictInput = ''; S.dictResult = null; S.dictHint = false; S.dictReveal = false;
+    S.dictMaskReveal = null;
     S.shadowSeg = -1; S.shadowUrl = '';
   }
 
@@ -102,14 +104,21 @@
 
   function applyDictMask() {
     var box = $('#seg-list');
+    // 听写中原文不进 DOM：只有「看答案」/ 提交后才允许重建出句子。
+    var reveal = !!S.dictReveal;
+    if (S.dictMaskReveal !== reveal) {
+      S.dictMaskReveal = reveal;
+      A().renderSegments();
+    }
     box.classList.add('m-dict');
-    box.classList.toggle('m-dict-reveal', !!S.dictReveal);
+    box.classList.toggle('m-dict-reveal', reveal);
     var i = segIndex('dict');
     box.querySelectorAll('.seg.dc-target').forEach(function (el) { el.classList.remove('dc-target'); });
     var el = box.querySelector('.seg[data-i="' + i + '"]');
     if (el) el.classList.add('dc-target');
   }
   function leaveDictMask() {
+    S.dictMaskReveal = null;
     var box = $('#seg-list');
     box.classList.remove('m-dict', 'm-dict-reveal');
     box.querySelectorAll('.seg.dc-target').forEach(function (el) { el.classList.remove('dc-target'); });
@@ -775,6 +784,8 @@
   window.LLearn = {
     onTime: onTime, onSegment: onSegment, onReady: onReady,
     renderPanel: renderPanel, leavePanel: leavePanel, openHub: openHub,
+    // 听写未揭晓答案时，字幕列表与大字幕都不应包含原文
+    answersHidden: function () { return !S.dictReveal; },
     renderHub: renderHub, sourceLabel: sourceLabel,
     vocabHtmlForModal: vocabHtmlForModal, bindVocabModal: bindVocabModal,
     search: function (query, force) { S.searchQuery = String(query || ''); return runSearch(!!force); }

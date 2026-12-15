@@ -224,8 +224,7 @@ test('manifest import stores a subscription and pending counter works', async ()
   assert.equal(st.sync.pending, 0);
 });
 
-test('resourceBase falls back to personal base and loads runtime config', async () => {
-  const st = { sync: { base: 'http://nas.local:31366/' }, settings: {} };
+test('resourceBase falls back to personal base and loads runtime config', async () => {  const st = { sync: { base: 'http://nas.local:31366/' }, settings: {} };
   const urls = [];
   const context = {
     console, Promise, setTimeout, clearTimeout,
@@ -258,3 +257,31 @@ test('resourceBase falls back to personal base and loads runtime config', async 
   assert.equal(conf.features.admin, false);
 });
 
+test('progress push records its own timestamp instead of faking a material sync', async () => {
+  const st = {
+    sync: { base: 'http://nas.local:31366', lastSync: 0 }, settings: {},
+    units: {}, stats: { days: {} }, favorites: [], playlists: [],
+    favDeleted: {}, playlistDeleted: {}, playlistRefDeleted: {},
+  };
+  const context = {
+    console, Promise, setTimeout, clearTimeout,
+    location: { href: 'http://localhost/' },
+    navigator: { platform: 'test' },
+    localStorage: { getItem() { return 'web-test'; }, setItem() {} },
+    fetch() { return Promise.resolve({ ok: true, json: () => Promise.resolve({ doc: {} }) }); },
+    LCore: {
+      state() { return st; },
+      save() {},
+      dayStats() { return {}; },
+      unitState() { return {}; },
+    },
+  };
+  context.window = context;
+  context.global = context;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../js/sync.js'), 'utf8'), context);
+
+  await context.LSync.pushProgress();
+
+  assert.equal(st.sync.lastSync, 0);
+  assert.ok(st.sync.lastProgressSync > 0);
+});

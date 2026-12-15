@@ -52,12 +52,12 @@ test('shared vocabulary assets load before consumers and are cached by shell v15
 
   assert.match(html, /<link rel="stylesheet" href="css\/vocab-ui\.css">/);
   assert.ok(select >= 0 && select < vocab && vocab < core, 'vocab UI must load after select-ui and before core');
-  assert.match(sw, /var CACHE = 'lingua-shell-v15'/);
+  assert.match(sw, /var CACHE = 'lingua-shell-v16'/);
   assert.match(sw, /'\.\/js\/vocab-ui\.js'/);
   assert.match(sw, /'\.\/css\/vocab-ui\.css'/);
   assert.match(sw, /'\.\/js\/ingest\.js'/);
   assert.match(sw, /'\.\/css\/ingest\.css'/);
-  assert.doesNotMatch(sw, /lingua-shell-v14/);
+  assert.doesNotMatch(sw, /lingua-shell-v15/);
 });
 
 test('vocabulary styles use warm tokens, reset buttons and stay contained on mobile', () => {

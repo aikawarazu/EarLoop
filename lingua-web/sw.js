@@ -1,7 +1,7 @@
-/* sw.js · v15 — 只缓存同源 app shell。
+/* sw.js · v16 — 只缓存同源 app shell。
    同步服务器（跨域 /api、/library）一律不拦：期数据由 LSync 写 IndexedDB，媒体 Blob 也进 IndexedDB，
    这样换服务器地址后缓存不会指向旧主机。 */
-var CACHE = 'lingua-shell-v15';
+var CACHE = 'lingua-shell-v16';
 var SHELL = [
   './', './index.html',
   './css/app.css', './css/study.css', './css/theme-warm.css',

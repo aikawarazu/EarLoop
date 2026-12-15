@@ -136,6 +136,16 @@ data/
 - 读取 `albums[]`，把每个专辑建成 Hub 里的一个系列；
 - 按清单地址解析 `contentRef` 和 LRC，教材正文与字幕保存到本机；
 - 默认保留 langstu 的音频/视频外链，勾选“下载到本机”才会把媒体落盘；
+- **媒体来源是显式字段**：`series.json`、`/api/library`、`/api/courses` 与 `course.json`
+  都会带 `delivery`：`local`（全部在本机）/ `external`（全部是外链）/ `mixed` / `none`。
+  外链课程不会被当成“本地课程包”，客户端按这个字段决定是否可离线播放；
+- 下载策略：本地文件必须复制入库；外链媒体默认**不下载**，保留绝对 URL。
+  只有勾选“下载到本机”（`downloadMedia: true` / `--download-media`）才会拉取外链媒体，
+  任何一条媒体下载失败都会让整张专辑失败并回滚，不产出“一半本地一半外链”的系列；
+- 范围上限（默认）：单次最多 20 个专辑、每张专辑最多 500 个单元、媒体总写入 2 GB；
+  超出专辑上限的条目会登记到 `skipped` 并带原因，不会静默扩大导入范围；
+- 结果恒带 `status`/`ok`/`summary`：`imported` / `partial` / `failed` / `skipped` / `empty`，
+  单专辑失败会写入 `errors` 并回收半成品目录；`truncated` 表示本次因上限未导入全部专辑；
 - 对 B 站 `unit.video` 外链保持原样；
 - 用 `source.langstu` 标记来源，重复导入同一来源会跳过，不生成 `nce1-2`。
 
@@ -156,7 +166,13 @@ python -m backend.hub.langstu ... --download-media
 - APK 更新课程时按单元/轨道比较 URL 与字幕路径，只清变化项的缓存，未变媒体继续复用。
 - `course.json` 的 `kind` 是 `single` / `series`，`contentRef` 是 langstu 九块结构，`counts` 由内容计算。
 - 视频同时支持本地 `kind:"video"` 轨道与 `unit.video` 外链（B 站 embed）。
-- 局域网无账号；需要时用 `--token`（预留）加 `X-Lingua-Token`。
+- 局域网无账号；需要时用 `--token` 开启访问令牌：
+  - 请求头 `X-Lingua-Token`、查询参数 `?token=` 或登录后写入的 HttpOnly Cookie 任一匹配即可；
+  - 浏览器用 `?token=` 打开 `/admin/`、`/studio/` 时会写 Cookie 并 302 到去掉 token 的干净地址；
+  - `/admin`、`/studio`、`/studio-api` 还会校验 `Origin` / `Sec-Fetch-Site`，跨站请求直接 403；
+  - CORS 不再返回 `*`，只放行同源与 `lingua.config.json` 里 `site.resourceBase` / `site.personalBase` 的来源；
+  - Studio 读写文件被限制在 `data/work`、`data/courses`、`data/inbox` 之内，越界返回 403。
+- 进度写入是「读 → 合并 → 写」临界区：进程内串行加锁，临时文件用 `mkstemp` 唯一命名，并发上报不会互相覆盖。
 
 ## 测试
 

@@ -28,10 +28,17 @@ def course_json(cfg, sid: str, base: str = "", relative: bool = False) -> dict:
     series = copy.deepcopy(store.load_series(cfg, sid))
     sd = store.series_dir(cfg, sid)
     units = []
+    # delivery 必须按改写前的相对地址判断：下面会把本地媒体拼成绝对 URL，
+    # 拼完再看就全成了「外链」。
+    local_refs = []
 
     for summary in series.get("units") or []:
         unit = copy.deepcopy(store.load_unit(cfg, sid, summary["id"]))
         seekfix.apply(unit, sd)
+        local_refs.append({
+            "audio": [dict(t) for t in unit.get("audio") or []],
+            "video": dict(unit.get("video") or {}) or None,
+        })
         content = None
         ref = unit.get("contentRef") or ""
         if ref and _relative_url(ref):
@@ -84,7 +91,7 @@ def course_json(cfg, sid: str, base: str = "", relative: bool = False) -> dict:
     series["mediaKind"] = ("mixed" if "mixed" in kinds or {"audio", "video"} <= kinds
                            else "video" if "video" in kinds else "audio")
     series["generatedAt"] = date.today().isoformat()
-    series["delivery"] = store.delivery_of_units(units)
+    series["delivery"] = store.delivery_of_units(local_refs)
     series.pop("rev", None)
     return series
 
@@ -123,6 +130,7 @@ def _legacy_entries(cfg) -> list[dict]:
                 "units": units,
                 "subtitleUnits": units,
                 "subtitlePacks": 0,
+                "delivery": "unknown",
                 "legacy": True,
             })
     return out
@@ -144,7 +152,7 @@ def index_json(cfg, base: str = "", include_zip: bool = False) -> dict:
             "subtitleUnits": s["subtitleUnits"],
             "subtitlePacks": s["subtitleUnits"],
             "mediaKind": s["mediaKind"],
-            "delivery": s.get("delivery") or "local",
+            "delivery": s.get("delivery") or "none",
             "rev": s["rev"],
             "updatedAt": s["updatedAt"],
         })
@@ -263,6 +271,7 @@ def pwa_library(cfg) -> dict:
         "title": s["title"],
         "subtitle": s.get("subtitle") or "",
         "mediaKind": s.get("mediaKind") or "audio",
+        "delivery": s.get("delivery") or "none",
         "cover": s.get("cover") or "",
         "episodeCount": s.get("units") or 0,
         "revision": s.get("rev") or "",

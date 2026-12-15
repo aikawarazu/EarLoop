@@ -38,10 +38,16 @@ from __future__ import annotations
 import copy
 import json
 import os
+import tempfile
+import threading
 import time
 from pathlib import Path
 
 VERSION = 1
+
+# merge_save 是「读 → 合并 → 写」的临界区：同一进程内的并发请求必须串行，
+# 否则后读的请求会基于旧快照覆盖先写的结果。多进程部署不在当前范围内。
+_SAVE_LOCK = threading.Lock()
 
 
 def _now_ms() -> int:
@@ -383,14 +389,28 @@ def merge(base: dict, incoming: dict, device: dict | None = None) -> dict:
 
 
 def merge_save(cfg, incoming: dict, device: dict | None = None) -> dict:
-    """读取磁盘文档 → 合并 → 原子写回 → 返回合并结果。"""
-    merged = merge(load(cfg), incoming, device)
+    """读取磁盘文档 → 合并 → 原子写回 → 返回合并结果。
+
+    并发请求在同一把进程内锁里串行；临时文件用 mkstemp 生成唯一名字，
+    避免固定 ``.tmp`` 被并发写/替换踩掉（会让 os.replace 找不到文件）。
+    """
     p = path_of(cfg)
     p.parent.mkdir(parents=True, exist_ok=True)
-    tmp = p.with_name(p.name + ".tmp")
-    tmp.write_text(json.dumps(merged, ensure_ascii=False, indent=2) + "\n",
-                   encoding="utf-8")
-    os.replace(tmp, p)
+    with _SAVE_LOCK:
+        merged = merge(load(cfg), incoming, device)
+        fd, tmp_name = tempfile.mkstemp(prefix=f".{p.name}.", suffix=".tmp",
+                                        dir=str(p.parent))
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(json.dumps(merged, ensure_ascii=False, indent=2) + "\n")
+                f.flush()
+            os.replace(tmp_name, p)
+        except BaseException:
+            try:
+                os.unlink(tmp_name)
+            except OSError:
+                pass
+            raise
     return merged
 
 

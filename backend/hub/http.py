@@ -10,9 +10,11 @@
 """
 from __future__ import annotations
 
+import hmac
 import inspect
 import json
 from datetime import datetime
+from http.cookies import SimpleCookie
 import queue
 import re
 import threading
@@ -21,16 +23,14 @@ import traceback
 import uuid
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
-from urllib.parse import parse_qs, quote, unquote, urlparse
-
-from lrcstudio.service.session import StudioSession
+from urllib.parse import parse_qs, quote, unquote, urlencode, urlparse, urlsplit
 
 from .api_legacy import ApiLegacy
 from .api_v1 import ApiV1
 from .config import Config
 from .routes import build_router
 from .site import SiteRoutes
-from .studio_api import StudioApi
+from .studio_api import HubStudioSession, StudioApi, studio_roots
 from . import job_state, store
 from .transport import MAX_BODY
 
@@ -95,11 +95,11 @@ class HubServer(ThreadingHTTPServer):
         register_studio_roots(cfg)
         self.bus = EventBus()
         self.router = build_router()
-        self.studio = StudioSession(
+        self.studio = HubStudioSession(
             cfg.work / "studio", cfg.work / "studio-out",
+            roots=studio_roots(cfg),
             emit=self.bus.publish,
             media_url=lambda p: "/studio-api/media?p=" + quote(str(Path(p).resolve())),
-            allow_any_path=True,
         )
         self.jobs: dict[str, dict] = {}
         self._job_cancels: dict[str, threading.Event] = {}
@@ -653,12 +653,64 @@ class Handler(ApiV1, ApiLegacy, SiteRoutes, StudioApi, BaseHTTPRequestHandler):
             return
         print("[hub] " + (fmt % args))
 
+    TOKEN_COOKIE = "lingua_token"
+
+    @staticmethod
+    def _origin_key(value: str) -> str:
+        u = urlsplit(str(value or "").strip())
+        if u.scheme not in ("http", "https") or not u.netloc:
+            return ""
+        return f"{u.scheme.lower()}://{u.netloc.lower()}"
+
+    def _configured_origins(self) -> set[str]:
+        site = self.server.cfg.site or {}
+        out = set()
+        for key in ("resourceBase", "personalBase"):
+            origin = self._origin_key(site.get(key) or "")
+            if origin:
+                out.add(origin)
+        return out
+
+    def _origin_allowed(self, origin: str) -> bool:
+        """只放行同源，以及 lingua.config.json 里声明的资源面/个人面来源。"""
+        key = self._origin_key(origin)
+        if not key:
+            return False
+        host = (self.headers.get("Host") or "").strip().lower()
+        proto = (self.headers.get("X-Forwarded-Proto") or "http").strip().lower()
+        if proto not in ("http", "https"):
+            proto = "http"
+        if host and key == f"{proto}://{host}":
+            return True
+        return key in self._configured_origins()
+
+    def _same_origin(self) -> bool:
+        """浏览器跨站请求（CSRF）拦截：Origin 不匹配或 Sec-Fetch-Site 跨站都拒绝。"""
+        site = (self.headers.get("Sec-Fetch-Site") or "").strip().lower()
+        if site and site not in ("none", "same-origin"):
+            return False
+        origin = (self.headers.get("Origin") or "").strip()
+        return not origin or self._origin_allowed(origin)
+
+    def _cors_header(self) -> None:
+        origin = (self.headers.get("Origin") or "").strip()
+        if origin:
+            self.send_header("Vary", "Origin")
+        if origin and self._origin_allowed(origin):
+            self.send_header("Access-Control-Allow-Origin", origin)
+
     def _cors(self):
         self.send_response(204)
-        self.send_header("Access-Control-Allow-Origin", "*")
-        self.send_header("Access-Control-Allow-Methods", "GET,POST,PATCH,DELETE,OPTIONS")
-        self.send_header("Access-Control-Allow-Headers",
-                         "Content-Type,X-File-Name,X-Lingua-Token,Range")
+        origin = (self.headers.get("Origin") or "").strip()
+        if origin:
+            self.send_header("Vary", "Origin")
+        if origin and self._origin_allowed(origin):
+            self.send_header("Access-Control-Allow-Origin", origin)
+            self.send_header("Access-Control-Allow-Methods",
+                             "GET,POST,PATCH,DELETE,OPTIONS")
+            self.send_header("Access-Control-Allow-Headers",
+                             "Content-Type,X-File-Name,X-Lingua-Token,Range")
+            self.send_header("Access-Control-Max-Age", "600")
         self.send_header("Content-Length", "0")
         self.end_headers()
 
@@ -667,7 +719,7 @@ class Handler(ApiV1, ApiLegacy, SiteRoutes, StudioApi, BaseHTTPRequestHandler):
         self.send_response(status)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
-        self.send_header("Access-Control-Allow-Origin", "*")
+        self._cors_header()
         self.send_header("Cache-Control", "no-store")
         self.end_headers()
         if self.command != "HEAD":
@@ -692,13 +744,80 @@ class Handler(ApiV1, ApiLegacy, SiteRoutes, StudioApi, BaseHTTPRequestHandler):
         proto = self.headers.get("X-Forwarded-Proto") or "http"
         return f"{proto}://{host}"
 
+    def _cookie_token(self) -> str:
+        raw = self.headers.get("Cookie") or ""
+        if not raw:
+            return ""
+        try:
+            jar = SimpleCookie()
+            jar.load(raw)
+            morsel = jar.get(self.TOKEN_COOKIE)
+            return morsel.value if morsel else ""
+        except Exception:
+            return ""
+
+    def _query_token(self) -> str:
+        return (parse_qs(urlparse(self.path).query).get("token") or [""])[0]
+
     def _token_ok(self) -> bool:
-        token = self.server.cfg.token
+        token = str(self.server.cfg.token or "")
         if not token:
             return True
-        got = (self.headers.get("X-Lingua-Token") or
-               (parse_qs(urlparse(self.path).query).get("token") or [""])[0])
-        return got == token
+        got = (self.headers.get("X-Lingua-Token") or self._cookie_token()
+               or self._query_token() or "")
+        return bool(got) and hmac.compare_digest(str(got), token)
+
+    def _token_login_redirect(self, method: str) -> bool:
+        """浏览器带 ?token= 打开页面：写 HttpOnly Cookie 后重定向到干净 URL。"""
+        token = str(self.server.cfg.token or "")
+        if not token or method != "GET" or self.command != "GET":
+            return False
+        if self.headers.get("X-Lingua-Token"):
+            return False
+        cookie = self._cookie_token()
+        if cookie and hmac.compare_digest(cookie, token):
+            return False
+        supplied = self._query_token()
+        if not supplied or not hmac.compare_digest(str(supplied), token):
+            return False
+        parsed = urlsplit(self.path)
+        pairs = [(k, v) for k, values in
+                 parse_qs(parsed.query, keep_blank_values=True).items()
+                 if k != "token" for v in values]
+        location = parsed.path + ("?" + urlencode(pairs) if pairs else "")
+        jar = SimpleCookie()
+        jar[self.TOKEN_COOKIE] = token
+        jar[self.TOKEN_COOKIE]["path"] = "/"
+        jar[self.TOKEN_COOKIE]["httponly"] = True
+        jar[self.TOKEN_COOKIE]["samesite"] = "Strict"
+        jar[self.TOKEN_COOKIE]["max-age"] = 7 * 24 * 3600
+        self.send_response(302)
+        self.send_header("Location", location)
+        self.send_header("Set-Cookie", jar[self.TOKEN_COOKIE].OutputString())
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        return True
+
+    @staticmethod
+    def _area(path: str) -> str:
+        if path == "/admin" or path.startswith("/admin/"):
+            return "admin"
+        if path in ("/studio", "/studio-api") or path.startswith(("/studio/", "/studio-api/")):
+            return "studio"
+        return ""
+
+    def _access_denied(self, area: str, method: str) -> bool:
+        cfg = self.server.cfg
+        if not cfg.features.get(area, True):
+            self._error(404, "页面不存在", "not_found")
+            return True
+        if not self._same_origin():
+            self._error(403, "来源不被允许", "forbidden")
+            return True
+        if not self._token_ok():
+            self._error(401, "需要访问令牌", "unauthorized")
+            return True
+        return self._token_login_redirect(method)
 
     # ------------------------------------------------------------ 路由
     def do_OPTIONS(self):
@@ -724,8 +843,13 @@ class Handler(ApiV1, ApiLegacy, SiteRoutes, StudioApi, BaseHTTPRequestHandler):
         url = urlparse(self.path)
         path = unquote(url.path)
         query = parse_qs(url.query)
-        route, match = self.server.router.match(method, path)
         try:
+            area = self._area(path)
+            if area and self._access_denied(area, method):
+                if self.command not in ("GET", "HEAD"):
+                    self.close_connection = True
+                return
+            route, match = self.server.router.match(method, path)
             if route is None:
                 if method != "GET":
                     # 请求体没被读取，留在连接里会污染 keep-alive 的下一个请求
