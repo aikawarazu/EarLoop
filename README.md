@@ -15,7 +15,7 @@
 | `backend/` | 局域网资源站：课程包分发、版本更新、运行日志、学习进度合并 | Python 3 标准库 HTTP 服务 |
 | `lingua-sync/` | 早期同步服务；`server.py`（8788）已停用，`sync_api.py` 仅作历史数据层参考 | Python 3 |
 | `lrc-studio/` | 字幕（LRC）制作与校对工具 | Python + Web |
-| `scripts/` | 环境初始化与清理脚本 | PowerShell |
+| `scripts/` | 环境初始化、清理与验收脚本（含体验回归） | PowerShell / Python / Bash |
 | `data/` | 课程包、音频、缓存、日志（运行时数据，不入库） | — |
 | `docs/` | 设计与实施文档 | — |
 | `英语学习App项目-交接包/` | 外部研究素材（竞品逆向分析、UI 参考），不参与构建，不入库 | — |
@@ -129,6 +129,50 @@ cd lrc-studio/tests && PYTHONPATH=.. python -m unittest discover -s . -t . -p "t
 
 `node --test` 从 Node 22 起不再接受目录参数（`node --test lingua-web/tests` 会报
 `Cannot find module ... MODULE_NOT_FOUND`），必须显式给文件或 glob。
+
+### 体验回归（UX smoke）
+
+`scripts/ux-smoke.py` 把人工复检过的网页端体验固化成可重复执行的一条命令：
+用临时数据目录起一个真 Hub（默认端口 `31377`，不用 8080），用 headless Chrome
+走一遍「添加课程」上传视频 + 字幕，再在 390 / 768 / 1024 / 1280 四档宽度检查
+横向滚动、舞台比例、控制区可见性和续播落位。只依赖标准库、ffmpeg 和本机 Chrome，
+不需要 `pip install`，也没有 Playwright / Puppeteer / 打包器。
+
+```bash
+python scripts/ux-smoke.py                 # 全量：导入 + 四档宽度
+bash scripts/check-ux.sh                   # 同一件事的包装，任意目录可执行
+python scripts/ux-smoke.py --widths 390,768 --keep
+```
+
+依赖与约束：
+
+| 项 | 要求 |
+|---|---|
+| Python | 3.10+（与 Hub 相同） |
+| ffmpeg | 在 `PATH`；用 `testsrc2` + `sine` 生成 8 秒测试视频 |
+| Chrome / Chromium | 支持 headless 与 CDP，且带 H.264/AAC 解码（Google Chrome 自带；开源 chromium 可能没有）。自动探测，可用 `EARLOOP_CHROME` 指定 |
+| 端口 | 默认 `31377` 临时占用；不要用 8080（项目固定 Hub 31366 / Studio 8790） |
+| 超时 | 单步默认 30 秒，添加任务默认 120 秒（`--job-timeout`）；整轮通常 10–30 秒 |
+
+结果与退出码：
+
+- 每项打印 `[PASS]` / `[FAIL]` 和实测值，结尾输出通过数/总数；
+- 失败项自动截图到 `lingua-web/.verify/ux-smoke/fail-*.png`（已 gitignore）；
+- `0` 全部通过，`1` 有失败项，`2` 环境或启动失败（缺 Chrome/ffmpeg、端口占用、Hub 起不来），可直接作为 CI 退出码；
+- `--keep` 保留临时数据目录、Hub 日志与 Chrome 日志，便于排查。
+
+常见失败原因：
+
+| 现象 | 原因与处理 |
+|---|---|
+| `[环境] 没有可用的 Chrome/Chromium` | 只装了不能 headless 的包装脚本，或用 `google-chrome` 别名指向了别的程序；用 `EARLOOP_CHROME=/path/to/chrome` 指向真实可执行文件 |
+| `[环境] 缺少 ffmpeg` | 安装 ffmpeg 并确认 `ffmpeg -version` 在 `PATH` 可用 |
+| `Hub 启动失败` / 端口占用 | 换 `--port`；确认 31377 没被别的进程占用 |
+| 视频 `duration=0` 或 `playError` | 所用 Chromium 不带 H.264/AAC 解码；改用 Google Chrome，或把测试素材换成 WebM/Opus |
+| 严格 16:9 在 1280 档失败 | 桌面档按现状只要求横屏比例；若要收紧，先改 `vel-unified.css` 再调整脚本的 `strict` 条件 |
+| 续播检查超时 | 页面的 `lingua.v1` 进度或 Service Worker 缓存来自旧版本；脚本每次用全新 profile，本机手动验证时清站点数据后重试 |
+
+`docs/product-roadmap.md` 记录了这轮回归覆盖不到、还需要排期的项。
 
 ## 学习进度怎么同步
 
