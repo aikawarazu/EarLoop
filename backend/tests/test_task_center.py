@@ -80,6 +80,7 @@ class TaskCenterTest(unittest.TestCase):
     def test_config_snapshot_is_immutable(self):
         srv = HubServer(("127.0.0.1", 0), Handler, self.cfg)
         snapshot = {"op": "fix", "mode": "ai", "model": "old-model"}
+        job_id = None
         try:
             job_id = srv.start_job("快照", self.sid, "fix", 1,
                                    lambda p, c: {}, config=snapshot,
@@ -89,6 +90,9 @@ class TaskCenterTest(unittest.TestCase):
             self.assertEqual("old-model", job["config"]["model"])
             self.assertEqual("课程标题快照", job["seriesTitle"])
         finally:
+            if job_id:
+                self._wait(srv, job_id)
+                time.sleep(0.05)
             srv.server_close()
 
     def test_progress_and_unit_states(self):

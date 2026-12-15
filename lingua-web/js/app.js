@@ -361,6 +361,7 @@
             id: id, title: p.title || id, subtitle: p.subtitle || '',
             unitCount: (p.units || []).length,
             license: (p.source && p.source.license) || '',
+            ingested: !!(p.source && p.source.ingest),
             origin: rec.origin || p.origin || 'import',
             mediaKind: Object.keys(kinds).length > 1 ? 'mixed' : (Object.keys(kinds)[0] || 'audio'),
             cover: p.cover || '', revision: rec.revision || p.revision || ''
@@ -377,7 +378,7 @@
     var box = $('#lib-courses');
     if (!App.library.length) {
       box.innerHTML = '<div class="empty"><div class="empty-ic">◉</div><h3>还没有课程</h3>'
-        + '<p>还没有课程。点上方「添加资源」从资源站载入。</p></div>';
+        + '<p>点上方「添加课程」粘贴链接或上传文件，Hub 会在后台把它变成可学习的课程。</p></div>';
       return;
     }
     box.innerHTML = App.library.map(function (c) {
@@ -385,13 +386,14 @@
       return '<div class="course-card' + (c.origin === 'sync' ? ' is-sync' : '') + '" data-id="' + esc(c.id) + '">'
         + '<div class="cc-main"><div class="cc-title">' + esc(c.title)
         + '<span class="badge">' + kindLabel + '</span>'
-        + ((c.origin === 'sync' || c.origin === 'backend') ? '<span class="badge">资源站</span>' : '') + '</div>'
+        + ((c.origin === 'sync' || c.origin === 'backend')
+          ? '<span class="badge">' + (c.ingested ? '添加课程' : '资源站') + '</span>' : '') + '</div>'
         + '<div class="cc-sub">' + esc(c.subtitle || '') + (c.subtitle ? ' · ' : '') + c.unitCount + ' 期</div>'
         + (c.license ? '<div class="cc-lic">' + esc(c.license) + '</div>' : '') + '</div>'
         + '<div class="cc-actions">'
         + '<button class="btn sm" data-act="open" data-id="' + esc(c.id) + '">打开</button>'
         + ((c.origin === 'sync' || c.origin === 'backend')
-          ? '<button class="btn sm ghost" data-act="refresh" data-id="' + esc(c.id) + '" title="从资源站重新拉取这门教材">同步</button>' : '')
+          ? '<button class="btn sm ghost" data-act="refresh" data-id="' + esc(c.id) + '" title="从 Hub 重新拉取这门课程">同步</button>' : '')
         + '<button class="btn sm ghost" data-act="del" data-id="' + esc(c.id) + '">移除</button></div></div>';
     }).join('');
   }
@@ -1114,7 +1116,8 @@
   function renderStageMeta() {
     var u = App.unit;
     if (!u) return;
-    var isVideo = (u.mediaKind === 'video');
+    var tr = (u.tracks && (u.tracks[u.trackIndex || 0] || u.tracks[0])) || null;
+    var isVideo = tr && tr.kind ? tr.kind === 'video' : (u.mediaKind === 'video');
     onMediaChange(isVideo ? 'video' : 'audio');
     var metaEl = $('#study-media-meta');
     if (metaEl) metaEl.textContent = (isVideo ? '视频' : '音频')
@@ -3031,6 +3034,7 @@
     },
     showView: showView,
     goTo: goTo,
+    openCourse: openCourse,
     openUnit: openUnit,
     openAdjacent: openAdjacent,
     updateControls: updateControls,

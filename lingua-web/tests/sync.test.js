@@ -51,6 +51,37 @@ test('backend course listing uses the explicitly tested server address', async (
   assert.deepEqual(urls, ['http://new.local/api/courses']);
 });
 
+test('series import can target the Hub serving the page', async () => {
+  const urls = [];
+  const normalized = [];
+  const saved = [];
+  const context = {
+    console,
+    Promise,
+    setTimeout,
+    clearTimeout,
+    location: { href: 'http://localhost/' },
+    fetch(url) {
+      urls.push(url);
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ id: 's1', title: 'S1', units: [] }) });
+    },
+    LCore: {
+      state() { return { sync: { base: 'http://old.local' }, settings: {} }; },
+      normalizePackage(pkg, base) { normalized.push(base); return { ...pkg, units: [], syncBase: base }; },
+      saveCourse(id, payload) { saved.push([id, payload.base]); return Promise.resolve(); },
+    },
+  };
+  context.window = context;
+  context.global = context;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../js/sync.js'), 'utf8'), context);
+
+  await context.LSync.importSeries('s1', { base: 'http://127.0.0.1:31366/' });
+
+  assert.deepEqual(urls, ['http://127.0.0.1:31366/api/series/s1']);
+  assert.deepEqual(normalized, ['http://127.0.0.1:31366/library/s1/']);
+  assert.deepEqual(saved, [['s1', 'http://127.0.0.1:31366/library/s1/']]);
+});
+
 test('backend course import uses the tested server for requests and relative assets', async () => {
   const urls = [];
   const normalized = [];

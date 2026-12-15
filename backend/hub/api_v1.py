@@ -16,8 +16,8 @@ from lrcstudio.engine import ai as ai_mod
 from lrcstudio.engine.env import FUNASR_MODELS, WHISPER_MODELS
 from lrcstudio.engine.lrc import parse_any
 
-from . import (ads, ai_ops, asr, importer, job_state, langstu, pack, pipeline,
-               progress as progress_store, seekfix, store)
+from . import (ads, ai_ops, asr, importer, ingest, job_state, langstu, pack,
+               pipeline, progress as progress_store, seekfix, store)
 from .transport import MAX_BODY, send_file
 
 MAX_JOB_AI_CALLS = 2000
@@ -143,6 +143,24 @@ class ApiV1:
     def v1_job(self, m, q):
         return self._json(200, self.server.job_status(m.group("job")))
 
+    def v1_ingest_capabilities(self, m, q):
+        force = str((q.get("force") or [""])[0]).lower() in ("1", "true", "yes")
+        return self._json(200, ingest.capabilities(force=force))
+
+    def v1_ingest_jobs(self, m, q):
+        def first(key, default=""):
+            return str((q.get(key) or [default])[0] or default)
+
+        try:
+            limit = int(first("limit", "20") or 20)
+            offset = int(first("offset", "0") or 0)
+        except (TypeError, ValueError):
+            limit, offset = 20, 0
+        jobs, total = self.server.list_jobs(
+            op="ingest", limit=limit, offset=offset, with_total=True)
+        return self._json(200, {"jobs": jobs, "total": total,
+                                "limit": limit, "offset": offset})
+
     def v1_estimate(self, m, q):
         cfg = self.server.cfg
         fix = str((q.get("fix") or ["1"])[0]).lower() not in ("0", "false", "no")
@@ -263,6 +281,20 @@ class ApiV1:
         src = store.resolve_inbox(cfg, file_id) if file_id else Path(p.get("path") or "")
         imported = importer.import_package(cfg, src)
         return self._json(201, self._series_detail(imported["id"]))
+
+    def v1_post_ingest(self, m, q):
+        p = self._body()
+        device = p.get("device")
+        if not isinstance(device, dict) or not str(device.get("name") or "").strip():
+            p["device"] = ingest.device_label(device, self.headers.get("User-Agent") or "")
+        return self._json(202, ingest.submit(self.server, p))
+
+    def v1_post_ingest_retry(self, m, q):
+        p = self._body()
+        device = p.get("device")
+        if not isinstance(device, dict) or not str(device.get("name") or "").strip():
+            device = ingest.device_label(device, self.headers.get("User-Agent") or "")
+        return self._json(202, ingest.retry(self.server, m.group("job"), device))
 
     def v1_post_import_langstu(self, m, q):
         cfg = self.server.cfg

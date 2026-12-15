@@ -150,14 +150,21 @@
     return course;
   }
 
-  /* 把系列清单落成本地课程（不会自动下载媒体） */
-  function importSeries(seriesOrId) {
+  /* 把系列清单落成本地课程（不会自动下载媒体）
+     opts.base：显式指定 Hub（添加课程流程使用，避免页面由 Hub 托管时
+     仍去打默认的 langsync.local）。 */
+  function importSeries(seriesOrId, opts) {
+    var o = opts || {};
+    var root = String(o.base || '').replace(/\/+$/, '');
     var p = typeof seriesOrId === 'string'
-      ? requestJSON(apiUrl('/api/series/' + encodeURIComponent(seriesOrId)))
+      ? requestJSON(root
+        ? root + '/api/series/' + encodeURIComponent(seriesOrId)
+        : apiUrl('/api/series/' + encodeURIComponent(seriesOrId)))
       : Promise.resolve(seriesOrId);
     return p.then(function (pkg) {
       if (!pkg || !pkg.id) throw new Error('系列数据缺少 id');
-      var course = normalizeSeries(pkg);
+      var mediaBase = root ? root + '/library/' + encodeURIComponent(pkg.id) + '/' : '';
+      var course = normalizeSeries(pkg, mediaBase || undefined);
       return C.saveCourse(course.id, {
         pkg: pkg, base: course.syncBase, origin: 'sync',
         seriesId: course.id, revision: pkg.revision || ''
@@ -322,6 +329,7 @@
       schemaVersion: hasSubtitles ? 2 : 1, kind: 'lingua-series',
       id: course.id, title: course.title, subtitle: course.subtitle,
       mediaKind: course.mediaKind, cover: course.cover,
+      source: course.source || null, groups: course.groups || [],
       revision: course.revision, updatedAt: course.updatedAt,
       methods: course.methods,
       units: (course.units || []).map(function (u) {

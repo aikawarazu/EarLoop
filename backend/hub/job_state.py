@@ -190,6 +190,8 @@ def one_line_summary(job: dict) -> str:
     current = str(job.get("current") or "")
     eta = int(job.get("etaSec") or 0)
 
+    if job.get("op") == "ingest":
+        return _ingest_summary(job, status, title, done, total, eta)
     if status == "queued":
         pos = int(job.get("queuePosition") or 1)
         return f"{title} 正在同课程队列第 {pos} 位等待，共计划处理 {total} 个单元。"
@@ -217,6 +219,41 @@ def one_line_summary(job: dict) -> str:
     if status == "interrupted":
         return f"服务重启导致 {title} 中断，已完成 {done} / {total} 个单元，可从失败和未完成单元继续。"
     return f"{title} 已取消，已完成 {done} / {total} 个单元。"
+
+
+def _ingest_summary(job: dict, status: str, title: str, done: int,
+                    total: int, eta: int) -> str:
+    """添加课程不是逐单元任务，用阶段文案而不是「第 N / M 个单元」。"""
+    target = str(job.get("seriesTitle") or title or "新课程").strip()
+    detail = str(job.get("detail") or "").strip()
+    current = str(job.get("current") or "").strip()
+    if status == "queued":
+        pos = int(job.get("queuePosition") or 1)
+        return f"{target} 正在等待前面的添加任务（第 {pos} 位）。"
+    if status == "running":
+        line = f"{target}：{detail or current or '处理中'}"
+        pct = int(float(job.get("percent") or 0))
+        if pct:
+            line += f"（{pct}%）"
+        if eta > 0:
+            line += f"，预计剩余约 {_eta_text(eta)}"
+        return line + "。"
+    if status == "done":
+        result = job.get("result") or {}
+        name = str(result.get("title") or target)
+        sentences = int(result.get("sentenceCount") or 0)
+        line = f"已加入课程库：{name}"
+        line += f"（{sentences} 句字幕）" if sentences else "（无逐句字幕，可稍后补字幕）"
+        if int(job.get("warningCount") or 0):
+            line += f"，{int(job.get('warningCount'))} 条提示"
+        return line + "。"
+    if status == "failed":
+        err = str(job.get("error") or "未知错误")
+        err = err.removeprefix("IngestError: ").removeprefix("RuntimeError: ")
+        return f"{target} 失败：{err}"
+    if status == "interrupted":
+        return f"服务重启导致「{target}」中断，可点重试重新处理。"
+    return f"「{target}」已取消。"
 
 
 def _eta_text(seconds: int) -> str:

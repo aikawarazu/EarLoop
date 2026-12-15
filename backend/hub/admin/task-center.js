@@ -16,7 +16,9 @@
     asr: '重新识别字幕', fix: '语义纠错', merge: '智能合并同句',
     chapters: '生成章节', zh: '生成译文', words: '重点词',
     phrases: '短语', grammar: '语法', questions: '理解题',
-    quiz: '测验', summary: '摘要 / 讲解'
+    quiz: '测验', summary: '摘要 / 讲解',
+    resolve: '获取来源', prepare: '处理音轨', transcribe: '生成字幕',
+    package: '入库'
   };
   var STATUS_LABELS = {
     queued: '排队中', running: '运行中', done: '已完成',
@@ -45,7 +47,9 @@
     ['strict', '严格模式'], ['mode', '纠错模式'], ['parts', '教材部件'],
     ['fix', '生成前先纠错'], ['apply', '写入课程'], ['kinds', '广告类型'],
     ['estimatedCalls', '预计 AI 调用'], ['submittedAt', '提交时间'],
-    ['source', '来源'], ['parentJobId', '恢复来源']
+    ['source', '来源'], ['parentJobId', '恢复来源'],
+    ['url', '来源链接'], ['fileId', '上传文件'], ['subtitleUrl', '字幕链接'],
+    ['transcribe', '自动转写']
   ];
   var ASR_NOTE = '这个任务只重新识别字幕，不会生成缺失译文。' +
     '重新识别会创建新字幕版本；英文完全相同的句子会复用旧译文；' +
@@ -173,6 +177,7 @@
       '<select id="f-sid" class="sel" aria-label="课程">' + sidOptions + '</select>' +
       '<select id="f-op" class="sel" aria-label="类型">' +
       '<option value="">全部类型</option><option value="pipeline">生成教材</option>' +
+      '<option value="ingest">添加课程</option>' +
       '<option value="asr">重新识别字幕</option><option value="fix">纠错</option>' +
       '<option value="enrich">生成教材内容</option><option value="ads">去广告</option></select>' +
       '<input id="f-q" class="input" placeholder="搜索任务名 / 课程 / ID">' +
