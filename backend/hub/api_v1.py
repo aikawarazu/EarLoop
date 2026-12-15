@@ -78,7 +78,7 @@ class ApiV1:
         return self._json(200, {
             "ok": True, "name": "Lingua Hub", "revision": snap["revision"],
             "series": len(snap["series"]), "data": str(cfg.data),
-            "version": "0.2.1",
+            "version": "0.2.2",
             "profile": cfg.profile,
             "site": cfg.site,
             "features": cfg.features,

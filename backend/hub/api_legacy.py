@@ -28,7 +28,7 @@ class ApiLegacy:
         cfg = self.server.cfg
         snap = store.library_snapshot(cfg)
         return self._json(200, {
-            "ok": True, "name": "lingua-hub", "version": "0.2.1",
+            "ok": True, "name": "lingua-hub", "version": "0.2.2",
             "series": len(snap["series"]),
             "episodes": sum(s.get("units") or 0 for s in snap["series"]),
             "revision": snap["revision"],
