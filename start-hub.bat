@@ -38,7 +38,7 @@ if defined PID (
 )
 
 echo [..] 启动 %SERVICE% ...
-start "" /MIN /D "%ROOT%" cmd /c "%PY% -u backend\run.py --port %PORT% >> %LOG% 2>&1"
+start "" /MIN /D "%ROOT%" cmd /c "%PY% -u backend\run.py --bind 0.0.0.0 --port %PORT% >> %LOG% 2>&1"
 
 set /a TRIES=0
 :wait

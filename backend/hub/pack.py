@@ -11,13 +11,34 @@ from urllib.parse import quote
 
 from lrcstudio.engine.pack import content_counts
 
-from . import seekfix, store
+from . import access, seekfix, store
 
 
 def _abs(base: str, rel: str) -> str:
     if not rel or store.is_http_url(rel) or rel.startswith("idb:"):
         return rel
     return base.rstrip("/") + "/" + rel.lstrip("/")
+
+
+def media_base(cfg, fallback: str = "") -> str:
+    """媒体地址根：mediaPublicBaseUrl（CDN/对象存储）优先，其次 publicBaseUrl。"""
+    return str(cfg.media_public_base_url or cfg.public_base_url
+               or fallback or "").rstrip("/")
+
+
+def media_ref(cfg, sid: str, rel: str, fallback_base: str = "") -> str:
+    """把课程包里的相对路径变成客户端可直接播的地址。
+
+    公网模式（profile=public / --public）输出带 exp+sig 的 /media/ 绝对地址，
+    签名由 Hub 校验；把 mediaPublicBaseUrl 指向 CDN 或对象存储时，路径与签名
+    原样保留，由 CDN 回源到 Hub 时继续生效。
+    """
+    if not rel or store.is_http_url(rel) or str(rel).startswith("idb:"):
+        return rel
+    if not cfg.signed_media:
+        return _abs(fallback_base, rel)
+    return access.media_url(media_base(cfg, fallback_base), cfg.media_secret,
+                            sid, str(rel), int(cfg.media_ttl))
 
 
 def _relative_url(url: str) -> bool:
@@ -52,22 +73,23 @@ def course_json(cfg, sid: str, base: str = "", relative: bool = False) -> dict:
 
         for track in unit.get("audio") or []:
             if not relative:
-                track["url"] = _abs(base, track.get("url", ""))
+                track["url"] = media_ref(cfg, sid, track.get("url", ""), base)
                 if track.get("lrc"):
-                    track["lrc"] = _abs(base, track["lrc"])
+                    track["lrc"] = media_ref(cfg, sid, track["lrc"], base)
                 if track.get("poster"):
-                    track["poster"] = _abs(base, track["poster"])
+                    track["poster"] = media_ref(cfg, sid, track["poster"], base)
                 for pack in track.get("subtitles") or []:
                     if pack.get("file"):
-                        pack["file"] = _abs(base, pack["file"])
+                        pack["file"] = media_ref(cfg, sid, pack["file"], base)
         if not relative:
             for pack in unit.get("subtitles") or []:
                 if pack.get("file"):
-                    pack["file"] = _abs(base, pack["file"])
+                    pack["file"] = media_ref(cfg, sid, pack["file"], base)
         if unit.get("poster"):
-            unit["poster"] = _abs(base, unit["poster"]) if not relative else unit["poster"]
+            unit["poster"] = (media_ref(cfg, sid, unit["poster"], base)
+                              if not relative else unit["poster"])
         if ref and not relative:
-            unit["contentRef"] = _abs(base, ref)
+            unit["contentRef"] = media_ref(cfg, sid, ref, base)
 
         units.append(unit)
 

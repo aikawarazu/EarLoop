@@ -15,7 +15,7 @@
 
 ## 为什么启动时会看到 127.0.0.1
 
-- `start-all.bat` / `start-hub.bat` / `backend/run.py` 会无条件打印 `127.0.0.1` 地址，这只是文案；Hub 实际监听 `0.0.0.0:31366`。
+- `start-all.bat` / `start-hub.bat` 用 `--bind 0.0.0.0` 启动，Hub 实际监听 `0.0.0.0:31366`，日志会打印 `127.0.0.1` 与局域网 IP；直接跑 `python backend/run.py` 时默认只监听 `127.0.0.1:31366`（局域网直连需显式 `--bind 0.0.0.0`）。
 - `backend/run.py::local_ips()` 通过 UDP 连接 `8.8.8.8:80` 探测局域网 IP；失败时回退 `127.0.0.1`，mDNS 因 `Advertiser._usable_ip()` 过滤 `127.*` 而不启动，`langsync.local` 便无法解析。
 - mDNS 端口 `5353` 被系统占用也会跳过 mDNS。系统 hosts 文件没有 `langsync.local` 映射，解析完全依赖 mDNS。
 - 因此“有时变成 127.0.0.1”是环境/显示问题，端口和服务绑定没有变。
@@ -24,7 +24,9 @@
 
 - 全部：`start-all.bat`
 - 重启全部：`restart-all.bat`
-- 仅 Hub：`start-hub.bat` 或 `python backend/run.py --port 31366`
+- 仅 Hub：`start-hub.bat`（局域网）或 `python backend/run.py --bind 0.0.0.0 --port 31366`
+- 公网：`python backend/run.py --public --bind 127.0.0.1 --trust-proxy --public-base-url https://<域名>`
+  （令牌 + 签名 Cookie + 签名媒体，Studio 默认关闭；见 `docs/deployment/public-access.md`）
 - 仅 Studio：`start-studio.bat`
 - 默认：`LINGUA_PORT=31366`、`LINGUA_STUDIO_PORT=8790`、`LINGUA_STUDIO_HOST=127.0.0.1`；mDNS 名 `langsync`。
 - 生产环境不要加 `--no-mdns`；测试才用独立数据目录、独立端口与 `--no-mdns`，不得影响 31366。

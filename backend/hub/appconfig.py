@@ -3,6 +3,9 @@
 本模块只描述"产品怎么部署"，不描述任何具体内容：
   - resourceBase：公开资源站（媒体、字幕、教材），任意网络可达
   - personalBase：个人数据权威（NAS 上的 Lingua Hub），局域网可达
+  - publicBaseUrl / mediaPublicBaseUrl：反代/ CDN 后的对外绝对地址
+  - trustProxy：是否信任 X-Forwarded-Proto/Host/For（仅反代后面开启）
+  - access：媒体签名有效期、登录 Cookie 有效期、限流参数
   - features：界面开关，开发/自用态默认全开，生产态可关管理台
 
 配置来源优先级：函数参数 > 环境变量 > lingua.config.json > 内置默认值。
@@ -26,6 +29,17 @@ DEFAULTS: dict = {
         "name": "Lingua",
         "resourceBase": "http://langsync.local:31366",
         "personalBase": "http://langsync.local:31366",
+    },
+    # 公网访问模式：反代后的对外地址 / 媒体（CDN）地址；留空则取自请求 Host。
+    "publicBaseUrl": "",
+    "mediaPublicBaseUrl": "",
+    # 只有部署在反代后面才可信；局域网直连时必须为 false。
+    "trustProxy": False,
+    "access": {
+        "mediaTtl": 3600,          # 媒体签名有效期（秒）
+        "sessionTtl": 604800,      # 登录 Cookie 有效期（秒）
+        "rateLimit": 0,            # 每 IP+令牌每分钟请求数，0 关闭
+        "rateBurst": 0,            # 令牌桶容量，0 表示等于 rateLimit
     },
     "features": {
         "admin": True,
@@ -77,6 +91,27 @@ def validate(conf: dict) -> list[str]:
             errors.append(f"site.{key} 必须是 http:// 或 https:// 地址")
         elif ":8080" in value:
             errors.append(f"site.{key} 不能使用 8080，本项目端口固定为 31366")
+    for key in ("publicBaseUrl", "mediaPublicBaseUrl"):
+        value = str(conf.get(key) or "").strip()
+        if not value:
+            continue
+        if not value.startswith(("http://", "https://")):
+            errors.append(f"{key} 必须是 http:// 或 https:// 地址")
+        elif ":8080" in value:
+            errors.append(f"{key} 不能使用 8080，本项目端口固定为 31366")
+    if not isinstance(conf.get("trustProxy", False), bool):
+        errors.append("trustProxy 必须是布尔值")
+    access = conf.get("access") or {}
+    if not isinstance(access, dict):
+        errors.append("access 必须是对象")
+    else:
+        for key, low in (("mediaTtl", 1), ("sessionTtl", 1),
+                         ("rateLimit", 0), ("rateBurst", 0)):
+            if key not in access:
+                continue
+            value = access.get(key)
+            if not isinstance(value, int) or isinstance(value, bool) or value < low:
+                errors.append(f"access.{key} 必须是大于等于 {low} 的整数")
     features = conf.get("features") or {}
     for key in ("admin", "studio", "plan", "playlist"):
         if not isinstance(features.get(key), bool):

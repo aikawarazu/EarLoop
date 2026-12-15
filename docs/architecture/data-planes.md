@@ -43,3 +43,22 @@
 - 稳定引用由 `namespace + 资源 id + 单元 id` 构成，绝不用文件路径或 URL 当身份。
 - 资源发布到公网前必须通过音频精度校验：只发布 `.exact.m4a` / MP4 / WAV，不发布裸 MP3。
 - 产品与内容无关：仓库不内置、不分发、不推荐任何教材。
+
+## 5. 公网访问模式（v0.2.0）
+
+公网模式不改变三平面的归属，只是给「个人面」加一层访问控制：
+
+| 项目 | 约定 |
+|---|---|
+| 入口 | 反代/隧道终止 TLS，Hub 仍只监听 `127.0.0.1:31366` |
+| 身份 | 全局访问令牌 → 签名 Cookie（`lingua_session`，带 `exp`） |
+| 媒体 | `/media/<sid>/<rel>?exp=&sig=`，HMAC 绑定路径与过期时间 |
+| 写入 | 带 `Origin` 的写请求必须与 `publicBaseUrl` 同源 |
+| 限流 | 按「客户端 IP + 令牌」令牌桶，超限 429 + `Retry-After` |
+| Studio | 公网默认关闭，`--enable-studio` 才开放 |
+| 权威 | `progress.json` 仍是唯一合并权威，公网模式不引入第二份数据 |
+
+媒体地址默认与 `publicBaseUrl` 同源；把 `mediaPublicBaseUrl` 指向 CDN/对象存储时，
+路径与签名参数保持不变，由 CDN 回源到 Hub 继续校验签名。资源面依旧不可变，
+所以签名 URL 可以配长缓存（`immutable`），过期后重新拉课程包即可。
+详见 `docs/deployment/public-access.md`。
