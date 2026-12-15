@@ -220,6 +220,32 @@ class IngestTest(unittest.TestCase):
         self.assertTrue(Path(paths["audio"]).is_file())
         self.assertTrue(Path(paths["lrc"]).is_file())
 
+    def test_reimport_same_title_warns_instead_of_silent_duplicate(self):
+        audio = self.upload("lesson.mp3", (self.files / "lesson.mp3").read_bytes())
+        payload = {
+            "fileId": audio["fileId"],
+            "title": "重复导入课",
+            "transcribe": False,
+            "device": {"id": "web-test", "name": "网页测试机"},
+        }
+        status, first = self.post("/api/v1/ingest", payload)
+        self.assertEqual(202, status, first)
+        self.assertFalse(any("同名课程" in w for w in first.get("warnings") or []))
+        job1 = self.wait_job(first["jobId"])
+        self.assertEqual("done", job1["status"], job1)
+        self.assertEqual("", job1["result"]["duplicateOf"])
+
+        # 同名再导一次：提交阶段就要说明会另存，而不是静默生成 xxx-2
+        status, second = self.post("/api/v1/ingest", payload)
+        self.assertEqual(202, status, second)
+        self.assertTrue(any("同名课程" in w for w in second.get("warnings") or []),
+                        second.get("warnings"))
+        job2 = self.wait_job(second["jobId"])
+        self.assertEqual("done", job2["status"], job2)
+        self.assertNotEqual(job1["result"]["seriesId"], job2["result"]["seriesId"])
+        self.assertEqual(job1["result"]["seriesId"], job2["result"]["duplicateOf"])
+        self.assertTrue(any("同名课程" in w for w in job2["result"]["warnings"]))
+
     def test_html_url_without_downloader_explains_next_step(self):
         with patch.object(ingest, "_downloader", return_value={
                 "ready": False, "name": "", "path": "", "command": [],

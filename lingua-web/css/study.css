@@ -275,6 +275,7 @@ body.no-vocab .vocab-rail { display: none !important; }
   --bg: #06090f; --panel: #0e141d; --panel2: #141c27; --line: #1e2937;
   --tx: #d8e3f0; --tx2: #8fa2b8; --tx3: #5d7189;
   --a: #5eb0ff; --a2: #ffc857; --ok: #34d399;
+  --track: #6b7f96; --track-soft: #1d2735;
 }
 
 /* 手机上顶部操作行是横滑的：把上一期/下一期排到最前，

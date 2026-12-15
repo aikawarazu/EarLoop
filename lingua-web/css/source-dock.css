@@ -13,7 +13,7 @@
   --lp-accent-soft: var(--a-soft);
   --lp-accent-contrast: #fff;
   --lp-border: var(--line);
-  --lp-progress-track: var(--line2);
+  --lp-progress-track: var(--track-soft);
   --lp-progress-fill: var(--a);
   --lp-progress-ab-range: color-mix(in srgb, var(--warn) 16%, transparent);
   --lp-progress-ab-played: var(--warn);
@@ -45,6 +45,7 @@
 #view-study .learn-control-dock__progress-track {
   position:absolute; inset:50% 0 auto; height:var(--dock-progress-track-height);
   transform:translateY(-50%); border-radius:999px; background:var(--lp-progress-track);
+  box-shadow:inset 0 0 0 1px var(--track);
 }
 #view-study .learn-control-dock__progress-fill {
   position:absolute; left:0; top:50%; width:0; height:var(--dock-progress-track-height);
@@ -171,19 +172,38 @@
   #view-study .learn-control-dock__divider { display:none; }
 }
 @media (max-width:640px) {
-  /* 手机上不再把控制条切成「左右各 70px 的小滚动窗」：
-     播放/上下句排在最前，其余按钮组成一条可横滑的控制带。 */
+  /* 390 宽：控制条原来是一条 952px 的横滑带，倍速/盲听/复读/AB 全在屏外。
+     改成 7 列网格换行，第一行固定是「上句 / 播放 / 下句 / 倍速 / 盲听 / 复读 / AB」。 */
+  #view-study .learn-control-dock {
+    margin: 0 8px 8px;
+    --dock-progress-gap: 6px;
+    --dock-progress-height: 12px;
+  }
+  #view-study .learn-control-dock__meta { padding: 6px 12px 0; }
   #view-study .learn-control-dock__actions--wide {
-    display:flex; align-items:center; justify-content:flex-start;
-    gap:12px; padding:4px 10px 8px;
-    overflow-x:auto; overflow-y:hidden; scrollbar-width:none;
+    display: grid;
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+    align-items: start; justify-items: center;
+    gap: 6px 2px; padding: 2px 6px 6px;
+    overflow: visible;
   }
-  #view-study .learn-control-dock__actions--wide::-webkit-scrollbar { display:none; }
-  #view-study .learn-control-dock__actions--wide > * { flex:0 0 auto; }
-  #view-study .learn-control-dock__group--center { order:-1; overflow:visible; }
-  #view-study .learn-control-dock__group:not(.learn-control-dock__group--center) {
-    overflow:visible; flex-wrap:nowrap;
+  /* 分组外壳不参与布局，让 .control-item 直接成为网格项 */
+  #view-study .learn-control-dock__group { display: contents; }
+  #view-study .learn-control-dock__divider { display: none; }
+  #view-study .learn-control-dock__actions--wide .control-item {
+    order: 8; min-width: 0; width: 100%; gap: 3px;
   }
+  #view-study .control-item:has(#btn-prev) { order: 1; }
+  #view-study .control-item:has(#btn-play) { order: 2; }
+  #view-study .control-item:has(#btn-next) { order: 3; }
+  #view-study .control-item:has(#btn-rate) { order: 4; }
+  #view-study .control-item:has(#btn-blind) { order: 5; }
+  #view-study .control-item:has(#btn-pause-each) { order: 6; }
+  #view-study .control-item:has(#btn-ab) { order: 7; }
+  #view-study .dock-control-btn { width: 32px; height: 32px; }
+  #view-study .control-item--play .dock-control-btn { width: 38px; height: 38px; }
+  #view-study .dock-control-label { font-size: 9.5px; }
+  #view-study .dock-chapter-btn { max-width: 150px; }
 }
 @media (max-height:700px) {
   #view-study .learn-control-dock {

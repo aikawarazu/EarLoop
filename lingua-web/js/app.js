@@ -390,7 +390,8 @@
       if (!box) return;
       box.innerHTML = '<div class="empty"><div class="empty-ic">!</div>'
         + '<h3>教材库没读出来</h3>'
-        + '<p>' + esc(e.message || '本地数据库暂时不可用') + '。学习记录仍在本地，可以重试一次。</p>'
+        + '<p>' + esc(e.message || '本地数据库暂时不可用') + '。课程列表暂时不可用，'
+        + '可先重试一次；仍失败时检查浏览器是否禁用了本站的本地存储（IndexedDB）。</p>'
         + '<p><button class="btn sm" id="lib-retry">重试</button></p></div>';
       var retry = $('#lib-retry');
       if (retry) retry.onclick = function () {
@@ -537,9 +538,11 @@
 
   function renderUnitList() {
     var c = App.active;
+    // 自建的「添加课程」也是从 Hub 读的，但它不是外部资源站的系列，标签要分开
+    var ingested = !!(c.source && c.source.ingest);
     $('#units-title').textContent = c.title;
     $('#units-sub').textContent = (c.subtitle ? c.subtitle + ' · ' : '') + c.units.length + ' 期'
-      + (c.origin === 'sync' ? ' · 资源同步' : '')
+      + (c.origin === 'sync' ? (ingested ? ' · 本机添加' : ' · 资源同步') : '')
       + (c.source && c.source.license ? ' · ' + c.source.license : '');
     updateCourseSwitcher();
     var us = C.state().units;
@@ -954,7 +957,7 @@
             '<span class="cat-title">' + esc(c.title || c.id) +
             '<small class="muted sm"> · ' + esc(c.id) + '</small></span>' +
             '<span class="cat-meta">' + (c.unitCount || '') + ' 期 · ' +
-            (c.remote ? '资源站' : (c.origin === 'sync' ? '同步' : '本地')) + '</span></div>';
+            (c.remote ? '资源站' : (c.origin === 'sync' ? (c.ingested ? '添加' : '同步') : '本地')) + '</span></div>';
         }).join('') + '</div>' +
         '<p class="muted sm">选择课程后会打开最近学习的一期；资源站课程会自动导入。</p>');
       $('#modal-body').onclick = function (e) {

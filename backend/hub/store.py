@@ -307,12 +307,38 @@ def load_content(cfg, sid: str, unit: dict) -> dict:
 
 # ---------------------------------------------------------------- 写：系列
 
-def unique_sid(cfg, raw: str) -> str:
+def find_series_by_title(cfg, title: str, exclude: str = "") -> str:
+    """按课程标题找已有的系列 id（同名的才算，不看 safe_id）。
+
+    纯中文标题经 safe_id 都退化成 "p"，只能靠标题本身判断重复，
+    否则「自动转写课」会被误判成和「无字幕课」同名。
+    """
+    want = str(title or "").strip()
+    if not want:
+        return ""
+    for row in library_snapshot(cfg).get("series", []):
+        if exclude and row.get("id") == exclude:
+            continue
+        if str(row.get("title") or "").strip() == want:
+            return str(row.get("id") or "")
+    return ""
+
+
+def base_sid(raw: str) -> str:
+    """课程标题 → 首选系列 id（不含 -2 后缀）。
+
+    纯中文标题经 safe_id 会退化成 "p"，必须用短哈希区分，
+    否则一堆中文课都会变成 p / p-2 / p-3。
+    """
     raw = str(raw or "series").strip()
     base = safe_id(raw)
-    # 纯中文标题经 safe_id 会退化成 "p"，用短哈希避免一堆 p-2/p-3
     if not re.search(r"[a-zA-Z0-9]", raw):
         base = "series-" + sha1_text(raw, 8)
+    return base
+
+
+def unique_sid(cfg, raw: str) -> str:
+    base = base_sid(raw)
     sid, n = base, 2
     while series_dir(cfg, sid).exists() or (cfg.trash / sid).exists():
         sid = f"{base}-{n}"
@@ -938,6 +964,10 @@ def library_snapshot(cfg, use_cache: bool = True) -> dict:
             "delivery": series.get("delivery") or delivery_of_units(units),
             "size": series_size(sd),
             "license": (series.get("source") or {}).get("license") or series.get("license") or "",
+            # 来源标记：管理台与网页都靠它区分「本机添加」与「资源站/导入的系列」
+            "origin": "ingest" if isinstance((series.get("source") or {}).get("ingest"), dict)
+                      else "library",
+            "sourceText": (series.get("source") or {}).get("text") or "",
             "updatedAt": series.get("updatedAt") or "",
         })
 

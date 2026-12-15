@@ -458,6 +458,7 @@
         last = {
           courseId: parts[0], unitId: parts[1],
           seg: Math.max(0, Math.round(Number(u.seg) || 0)),
+          posMs: Math.max(0, Math.round(Number(u.pos) * 1000) || 0),
           at: Number(u.lastAt)
         };
       }
@@ -577,16 +578,21 @@
         var us = C.unitState(p[0], p[1]);
         if (u.done) us.done = true;
         var at = Number(u.posAt) || 0;
-        if (Number(u.posMs) > 0 && at >= (Number(us.posAt) || 0)) {
-          us.pos = Number(u.posMs) / 1000;
+        if (at >= (Number(us.posAt) || 0)) {
+          /* 只有服务端给出正的 posMs 才改写秒级位置：0 既可能是「从头重听」，
+             也可能是「这台设备没有位置信息」，宁可保留本机进度也不清零。
+             句索引（seg）不走这个限制，旧载荷只带 seg 时也要能传播。 */
+          if (Number(u.posMs) > 0) us.pos = Number(u.posMs) / 1000;
           us.posAt = at;
           us.lastAt = at;
-          if (u.seg != null) us.seg = Number(u.seg) || 0;
+          if (u.seg != null) us.seg = Math.max(0, Math.round(Number(u.seg) || 0));
         }
         if (at && (!lastRemote || at > lastRemote.at)) {
           lastRemote = {
             courseId: p[0], unitId: p[1],
-            seg: Math.max(0, Math.round(Number(u.seg) || 0)), at: at
+            seg: Math.max(0, Math.round(Number(u.seg) || 0)),
+            posMs: Math.max(0, Math.round(Number(u.posMs) || 0)),
+            at: at
           };
         }
       });
@@ -594,7 +600,10 @@
     if (doc.last && Number(doc.last.at) > (lastRemote ? lastRemote.at : 0)) {
       lastRemote = {
         courseId: doc.last.courseId, unitId: doc.last.unitId,
-        seg: Number(doc.last.seg) || 0, at: Number(doc.last.at)
+        seg: Number(doc.last.seg) || 0,
+        // 服务端 last 也带 posMs；旧版 Hub 没有这个字段时按 0 处理（不参与续播）。
+        posMs: Math.max(0, Math.round(Number(doc.last.posMs) || 0)),
+        at: Number(doc.last.at)
       };
     }
     if (lastRemote) s.sync = Object.assign({}, s.sync, { last: lastRemote });

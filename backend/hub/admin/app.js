@@ -661,7 +661,10 @@
         (s.subtitle ? '<div class="sub">' + esc(s.subtitle) + '</div>' : '') +
         '<div class="card-meta">' + badge(s.mediaKind) + deliveryBadge(s.delivery) +
         '<span class="badge">' + (s.units || 0) + ' 单元</span>' +
-        '<span class="badge">' + (s.sentenceCount || 0) + ' 句</span></div>' +
+        '<span class="badge">' + (s.sentenceCount || 0) + ' 句</span>' +
+        /* 来源：本机「添加课程」与导入/资源站系列必须能一眼分开 */
+        '<span class="badge src-' + esc(s.origin || 'library') + '">' +
+        (s.origin === 'ingest' ? '添加课程' : esc(s.sourceText || '导入')) + '</span></div>' +
         '<div class="card-foot"><span>' + fmtDur(s.duration) + ' · ' + fmtSize(s.size) + '</span>' +
         '<span>' + esc(fmtDate(s.updatedAt)) + '</span></div>' +
         '</article>';

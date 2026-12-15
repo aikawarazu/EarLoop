@@ -15,7 +15,7 @@
 .status-done .ingest-state{color:var(--ok)}
 .status-failed .ingest-state{color:var(--warn)}
 .ingest-meta{font-size:11px;color:var(--tx3);margin:1px 0 6px;line-height:1.5}
-.ingest-bar{height:4px;background:#0a0e13;border-radius:4px;overflow:hidden}
+.ingest-bar{height:6px;background:var(--track-soft);border-radius:999px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--track)}
 .ingest-bar i{display:block;height:100%;width:0;border-radius:4px;background:linear-gradient(90deg,var(--a),var(--a2));transition:width .35s ease}
 .status-done .ingest-bar i{background:var(--ok)}
 .status-failed .ingest-bar i{background:var(--warn)}
@@ -47,13 +47,15 @@
 .ingest-check input{accent-color:var(--a);width:15px;height:15px}
 .ingest-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
 .ingest-error{font-size:12px;color:var(--warn);line-height:1.5}
-.ingest-drop{display:flex;flex-direction:column;gap:4px;padding:18px 14px;text-align:center;border:1px dashed var(--line);border-radius:10px;cursor:pointer;background:#0c1117}
-.ingest-drop:hover,.ingest-drop:focus,.ingest-drop.over{border-color:var(--a);background:rgba(78,161,255,.08);outline:none}
+/* 上传框与进度条一律跟随主题变量：旧的 #0c1117 / #0a0e13 在浅色主题下是深底深字，
+   对比度只有约 1.4:1，看起来像一块坏掉的区域。 */
+.ingest-drop{display:flex;flex-direction:column;gap:4px;padding:18px 14px;text-align:center;border:1px dashed var(--track);border-radius:10px;cursor:pointer;background:var(--panel2)}
+.ingest-drop:hover,.ingest-drop:focus,.ingest-drop.over{border-color:var(--a);background:color-mix(in srgb, var(--a) 12%, var(--panel2));outline:none}
 .ingest-drop b{font-size:13.5px}
-.ingest-drop span{font-size:11.5px;color:var(--tx3)}
+.ingest-drop span{font-size:11.5px;color:var(--tx2)}
 .ingest-file-meta{margin-top:6px;min-height:16px}
 .ingest-pick-sub{margin:0;cursor:pointer;display:inline-flex;align-items:center}
-.ingest-uploadbar{height:6px;margin-top:12px;background:#0a0e13;border-radius:6px;overflow:hidden}
+.ingest-uploadbar{height:8px;margin-top:12px;background:var(--track-soft);border-radius:999px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--track)}
 .ingest-uploadbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--a),var(--ok));transition:width .2s}
 .ingest-h4{margin:20px 0 8px;padding-top:14px;border-top:1px solid var(--line);font-size:13px;color:var(--tx2)}
 .ingest-modal-jobs .ingest-list{max-height:38vh;overflow-y:auto;padding-right:2px}

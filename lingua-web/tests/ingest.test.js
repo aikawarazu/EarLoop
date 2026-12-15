@@ -202,3 +202,85 @@ test('HTTP errors surface the server message', async () => {
   });
   await assert.rejects(() => api.submit({ url: 'https://example.com/page' }), /缺少 yt-dlp/);
 });
+
+test('a stalled Hub times out instead of spinning on「正在提交…」', async () => {
+  const api = loadIngest({
+    AbortController,
+    fetch(url, opts) {
+      if (url.endsWith('/api/v1/health')) return jsonResponse({ ok: true });
+      // 弱网：请求一直不返回，只能靠超时兜底
+      return new Promise((resolve, reject) => {
+        opts.signal.addEventListener('abort', () => {
+          const err = new Error('aborted');
+          err.name = 'AbortError';
+          reject(err);
+        });
+      });
+    },
+  });
+  await assert.rejects(
+    () => api.requestJSON('/api/v1/ingest', { method: 'POST', body: {}, timeout: 1200 }),
+    /Hub 1 秒没有响应/
+  );
+});
+
+test('a cancelled request stops waiting right away', async () => {
+  const api = loadIngest({
+    AbortController,
+    fetch(url, opts) {
+      if (url.endsWith('/api/v1/health')) return jsonResponse({ ok: true });
+      return new Promise((resolve, reject) => {
+        opts.signal.addEventListener('abort', () => {
+          const err = new Error('aborted');
+          err.name = 'AbortError';
+          reject(err);
+        });
+      });
+    },
+  });
+  const controller = new AbortController();
+  const pending = api.requestJSON('/api/v1/ingest', { body: {}, signal: controller.signal });
+  await new Promise((resolve) => setImmediate(resolve));
+  controller.abort();
+  await assert.rejects(() => pending, /已取消/);
+});
+
+test('leaving the page while a submit is running asks for confirmation', () => {
+  const listeners = {};
+  const api = loadIngest({
+    // init 会挂任务轮询；这里把定时器打桩，避免测试进程被轮询句柄挂住
+    setTimeout: () => 0,
+    clearTimeout: () => {},
+    addEventListener(type, fn) { listeners[type] = fn; },
+    fetch() { return jsonResponse({ jobs: [] }); },
+  });
+  api.init();
+  const guard = listeners.beforeunload;
+  assert.equal(typeof guard, 'function');
+  // 没有进行中的提交时不管
+  assert.equal(guard({ preventDefault() {}, returnValue: '' }), undefined);
+
+  const st = api._state();
+  st.flow = { kind: 'file', stopped: false };
+  try {
+    const event = { preventDefault() {}, returnValue: '' };
+    const text = guard(event);
+    assert.match(String(text), /离开/);
+    assert.equal(event.returnValue, text);
+  } finally {
+    st.flow = null;
+  }
+});
+
+test('cancelled jobs stop claiming the last running step', () => {
+  const api = loadIngest();
+  // 旧的 job.detail 还停在最后一步，不能继续展示
+  const cancelled = api.jobDetail({
+    status: 'cancelled', detail: '正在读取时长与音轨…', summary: '',
+  });
+  assert.doesNotMatch(cancelled, /正在读取时长与音轨/);
+  assert.match(cancelled, /已取消/);
+  assert.match(api.jobDetail({ status: 'cancelling', detail: '正在读取时长与音轨…' }), /停止/);
+  assert.match(api.jobDetail({ status: 'interrupted' }), /中断/);
+  assert.match(api.jobDetail({ status: 'running', detail: '正在读取时长与音轨…' }), /正在读取时长与音轨/);
+});

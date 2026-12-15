@@ -285,3 +285,85 @@ test('progress push records its own timestamp instead of faking a material sync'
   assert.equal(st.sync.lastSync, 0);
   assert.ok(st.sync.lastProgressSync > 0);
 });
+
+/* ---------- 跨端进度：posMs 必须与 posAt 一起走 ---------- */
+
+function loadProgressSync(st) {
+  const context = {
+    console, Promise, setTimeout, clearTimeout,
+    location: { href: 'http://localhost/' },
+    navigator: { platform: 'test' },
+    localStorage: { getItem() { return 'web-test'; }, setItem() {} },
+    fetch() { return Promise.resolve({ ok: true, json: () => Promise.resolve({ doc: {} }) }); },
+    LCore: {
+      state() { return st; },
+      save() {},
+      dayStats() { return {}; },
+      unitState(cid, uid) {
+        st.units = st.units || {};
+        const key = cid + '::' + uid;
+        if (!st.units[key]) st.units[key] = { pos: 0, done: false, lastAt: 0, notes: {}, vocab: [], seconds: 0 };
+        return st.units[key];
+      },
+    },
+  };
+  context.window = context;
+  context.global = context;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../js/sync.js'), 'utf8'), context);
+  return context.LSync;
+}
+
+test('progress payload carries posMs for both units and last', () => {
+  const st = {
+    sync: {}, settings: {}, stats: { days: {} },
+    favorites: [], playlists: [], favDeleted: {}, playlistDeleted: {}, playlistRefDeleted: {},
+    units: {
+      'nce1::u006': { pos: 5.754, seg: 3, done: false, lastAt: 1700000000000 }
+    },
+  };
+  const sync = loadProgressSync(st);
+  const doc = sync.buildProgressDoc();
+  assert.equal(doc.units['nce1|u006'].posMs, 5754);
+  assert.equal(doc.units['nce1|u006'].posAt, 1700000000000);
+  // last 也要带位置：只带 seg 时手机只能回到句首
+  assert.equal(doc.last.posMs, 5754);
+  assert.equal(doc.last.seg, 3);
+});
+
+test('legacy document without posMs keeps the local resume position', () => {
+  const st = {
+    sync: {}, settings: {}, stats: { days: {} },
+    favorites: [], playlists: [], favDeleted: {}, playlistDeleted: {}, playlistRefDeleted: {},
+    units: { 'nce1::u006': { pos: 5.754, seg: 3, done: false, lastAt: 100 } },
+  };
+  const sync = loadProgressSync(st);
+  // Android v0.2.0 的载荷：只有 seg + posAt
+  sync.applyProgressDoc({
+    units: { 'nce1|u006': { seg: 4, posAt: 200 } },
+    last: { courseId: 'nce1', unitId: 'u006', seg: 4, at: 200 },
+  });
+  assert.equal(st.units['nce1::u006'].pos, 5.754);
+  assert.equal(st.units['nce1::u006'].seg, 4);
+});
+
+test('server posMs restores second-level resume and last position', () => {
+  const st = {
+    sync: {}, settings: {}, stats: { days: {} },
+    favorites: [], playlists: [], favDeleted: {}, playlistDeleted: {}, playlistRefDeleted: {},
+    units: {},
+  };
+  const sync = loadProgressSync(st);
+  sync.applyProgressDoc({
+    units: { 'nce1|u007': { seg: 5, posMs: 6120, posAt: 300 } },
+    last: { courseId: 'nce1', unitId: 'u007', seg: 5, posMs: 6120, at: 300 },
+  });
+  assert.equal(st.units['nce1::u007'].pos, 6.12);
+  assert.equal(st.units['nce1::u007'].posAt, 300);
+  // vm 里创建的对象与宿主持有不同原型，逐字段比较
+  const last = st.sync.last;
+  assert.deepEqual(
+    { courseId: last.courseId, unitId: last.unitId, seg: last.seg, posMs: last.posMs, at: last.at },
+    { courseId: 'nce1', unitId: 'u007', seg: 5, posMs: 6120, at: 300 }
+  );
+});
+

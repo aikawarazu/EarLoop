@@ -62,3 +62,27 @@
 路径与签名参数保持不变，由 CDN 回源到 Hub 继续校验签名。资源面依旧不可变，
 所以签名 URL 可以配长缓存（`immutable`），过期后重新拉课程包即可。
 详见 `docs/deployment/public-access.md`。
+
+## 6. 进度位置字段（v0.2.1 起强制）
+
+`POST /api/v1/progress` 的 `doc.units["<courseId>|<unitId>"]` 与 `doc.last`
+都必须用同一组字段描述「停在哪里」：
+
+| 字段 | 含义 | 必填 |
+|---|---|---|
+| `seg` | 字幕句索引，0 起 | 是 |
+| `posMs` | 该课播放位置的毫秒数 | 新客户端必填；缺省 = 未知 |
+| `posAt` | 写这个位置的时间（epoch ms），LWW 依据 | 是 |
+
+合并规则（`backend/hub/progress.py::merge`）：
+
+- 位置组按 `posAt` 最新者胜，`posMs` 与 `seg` 一起搬运，不会只更新其中一个；
+- **`posMs` 缺失不等于 0**：旧客户端（Android ≤ v0.2.0）只发 `seg + posAt`，
+  服务端保留已存的 `posMs`，只推进 `seg` / `posAt`；
+- 显式 `posMs: 0` 表示「从头重听 / 播完归零」，会正常覆盖；
+- 换课（`unitId` 变化）时旧的 `posMs` 不得跟随，`last.posMs` 归零。
+
+两端读取时不能只看 `doc.last`：网页把位置主要写在 `units` 里，手机取
+`units` 与 `last` 中 `posAt` 最新的一条作为续播锚点。
+回归测试：`backend/tests/test_progress.py`（`UnitProgressTest` / `LastPositionTest`）、
+`lingua-web/tests/sync.test.js`、`lingua-android/app/src/test/.../ProgressSyncTest.kt`。

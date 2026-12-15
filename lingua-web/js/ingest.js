@@ -7,9 +7,15 @@
   var S = {
     jobs: [], caps: null, capsError: '', jobsError: '',
     loading: false, timer: null, picked: null, subtitlePicked: null,
-    importing: {}, seen: null, basePromise: null
+    importing: {}, seen: null, basePromise: null,
+    /* 正在进行的提交：上传（XHR）或创建任务（fetch）。离开页面前用它判断要不要提示。 */
+    flow: null, leaveGuard: false
   };
   var SEEN_KEY = 'lingua.ingest.imported';
+  /* 弱网保护：Hub 在局域网，十几秒还没回应基本就是断了，不能永远停在「正在提交…」。 */
+  var REQUEST_TIMEOUT = 15000;
+  var SUBMIT_TIMEOUT = 20000;
+  var UPLOAD_STALL = 25000;
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $$(sel, root) {
@@ -40,16 +46,33 @@
 
   function requestJSON(path, opts) {
     var o = opts || {};
+    var timeout = o.timeout == null ? REQUEST_TIMEOUT : Number(o.timeout);
     return hubBase().then(function (base) {
       if (!base) throw new Error('还没有配置 Hub 地址');
       var headers = { Accept: 'application/json' };
       if (o.body) headers['Content-Type'] = 'application/json';
       var token = hubToken();
       if (token) headers['X-Lingua-Token'] = token;
+      var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+      var timedOut = false;
+      var timer = 0;
+      var relayAbort = function () { if (ctrl) ctrl.abort(); };
+      if (ctrl && o.signal) {
+        if (o.signal.aborted) relayAbort();
+        else o.signal.addEventListener('abort', relayAbort);
+      }
+      if (ctrl && timeout > 0) {
+        timer = setTimeout(function () { timedOut = true; ctrl.abort(); }, timeout);
+      }
+      var cleanup = function () {
+        if (timer) { clearTimeout(timer); timer = 0; }
+        if (ctrl && o.signal) o.signal.removeEventListener('abort', relayAbort);
+      };
       return fetch(base + path, {
         method: o.method || 'GET',
         cache: 'no-store',
         headers: headers,
+        signal: ctrl ? ctrl.signal : undefined,
         body: o.body ? JSON.stringify(o.body) : undefined
       }).then(function (r) {
         return r.json().catch(function () { return {}; }).then(function (data) {
@@ -59,8 +82,99 @@
           }
           return data;
         });
-      });
+      }).catch(function (e) {
+        if (e && e.name === 'AbortError') {
+          throw new Error(timedOut
+            ? ('Hub ' + Math.round(timeout / 1000) + ' 秒没有响应，任务可能还没创建；请检查网络后重试')
+            : '已取消');
+        }
+        throw e;
+      }).then(function (data) { cleanup(); return data; },
+        function (err) { cleanup(); throw err; });
     });
+  }
+
+  /* ---------------- 提交流程：可取消 + 离开提示 ---------------- */
+  function flowActive() { return !!S.flow; }
+
+  function syncFlowUi() {
+    var flow = S.flow;
+    var uc = $('#ingest-url-cancel'), fc = $('#ingest-file-cancel');
+    if (uc) uc.hidden = !(flow && flow.kind === 'url');
+    if (fc) fc.hidden = !(flow && flow.kind === 'file');
+  }
+
+  function startFlow(kind) {
+    var ctrl = (typeof AbortController !== 'undefined') ? new AbortController() : null;
+    var flow = {
+      kind: kind, ctrl: ctrl, stopped: false, reason: '', xhr: null,
+      abort: function (reason) {
+        if (flow.stopped) return;
+        flow.stopped = true;
+        flow.reason = reason || 'user';
+        if (flow.xhr) { try { flow.xhr.abort(); } catch (e) {} }
+        if (ctrl) ctrl.abort();
+        if (S.flow === flow) S.flow = null;
+        syncFlowUi();
+      }
+    };
+    S.flow = flow;
+    syncFlowUi();
+    return flow;
+  }
+
+  function endFlow(flow) {
+    if (S.flow === flow) S.flow = null;
+    syncFlowUi();
+  }
+
+  function cancelActiveFlow() {
+    var flow = S.flow;
+    if (!flow) return false;
+    flow.abort('user');
+    // 只在当前这一栏提示，别把另一栏也写上过期的错误
+    setError(flow.kind === 'file' ? '#ingest-file-error' : '#ingest-url-error',
+      flow.kind === 'file' ? '已取消上传，Hub 上没有创建任务' : '已取消提交，Hub 上没有创建任务');
+    toast('已取消，这次添加没有创建任务', 3600);
+    return true;
+  }
+
+  function onBeforeUnload(e) {
+    if (!flowActive()) return undefined;
+    var text = '上传 / 提交还没完成，离开会丢失这次添加。确定离开吗？';
+    e.preventDefault();
+    e.returnValue = text;
+    return text;
+  }
+
+  function installLeaveGuard() {
+    if (S.leaveGuard) return;
+    if (!global.addEventListener) return;
+    S.leaveGuard = true;
+    global.addEventListener('beforeunload', onBeforeUnload);
+  }
+
+  /* 弹层关闭按钮与遮罩点击由 app.js 处理；这里用捕获阶段先拦一道，
+     正在上传时先确认，避免「关掉弹层 = 静默丢掉任务」。 */
+  function guardModalClose() {
+    var modal = $('#modal');
+    if (!modal || modal.dataset.ingestGuard === '1') return;
+    modal.dataset.ingestGuard = '1';
+    modal.addEventListener('click', function (e) {
+      if (!flowActive()) return;
+      var target = e.target;
+      if (!target) return;
+      var closing = target.id === 'modal-close' || target.id === 'modal';
+      if (!closing) return;
+      e.preventDefault();
+      e.stopPropagation();
+      var ok = global.confirm
+        ? global.confirm('上传 / 提交还没完成，关闭会丢失这次添加。要取消并关闭吗？')
+        : true;
+      if (!ok) return;
+      cancelActiveFlow();
+      if (global.LApp && LApp.closeModal) LApp.closeModal();
+    }, true);
   }
 
   /* Hub 设置了访问令牌时，网页用 ?token=… 进入；存下来供后续请求与上传使用。 */
@@ -195,16 +309,22 @@
     return out;
   }
 
+  function jobDetail(job) {
+    if (job.status === 'queued') return '等待前面的添加任务完成';
+    if (job.status === 'done') return job.summary || '已加入课程库';
+    // 取消 / 中断后不能继续显示最后一步的「正在读取时长与音轨…」：任务已经停了
+    if (job.status === 'cancelled') return job.summary || '已取消，这次添加没有完成';
+    if (job.status === 'cancelling') return '正在停止，已完成的步骤会保留';
+    if (job.status === 'interrupted') return job.summary || '服务重启导致中断，可点重试重新处理';
+    return job.detail || job.summary || '';
+  }
+
   function jobCard(job) {
     var pct = Math.max(0, Math.min(100, Number(job.percent) || 0));
     if (job.status === 'done') pct = 100;
     var warnings = jobWarnings(job);
     var err = job.status === 'failed' ? errorText(job) : '';
-    var detail = job.status === 'queued'
-      ? '等待前面的添加任务完成'
-      : (job.status === 'done'
-        ? (job.summary || '已加入课程库')
-        : (job.detail || job.summary || ''));
+    var detail = jobDetail(job);
     var kind = (job.meta && job.meta.source === 'upload') ? '传' : '链';
     return '<div class="ingest-card status-' + esc(job.status) + '">'
       + '<div class="ingest-kind" title="' + (kind === '传' ? '上传文件' : '链接导入') + '">' + kind + '</div>'
@@ -398,6 +518,7 @@
       + '<label class="ingest-check"><input type="checkbox" id="ingest-transcribe" checked> 自动生成逐句字幕</label>'
       + '<p class="ingest-note muted">不填字幕时会用 Hub 的本地转写；没有安装转写也能入库，只是没有逐句字幕。</p>'
       + '<div class="ingest-actions"><button class="btn primary" id="ingest-url-submit">开始处理</button>'
+      + '<button class="btn sm ghost" id="ingest-url-cancel" hidden>取消</button>'
       + '<span class="ingest-error" id="ingest-url-error"></span></div>'
       + '</div>'
       + '<div class="ingest-pane" data-ingest-pane="file" hidden>'
@@ -412,6 +533,7 @@
       + '<label class="ingest-check"><input type="checkbox" id="ingest-file-transcribe" checked> 自动生成逐句字幕</label>'
       + '<div class="ingest-uploadbar" id="ingest-uploadbar" hidden><i id="ingest-uploadfill"></i></div>'
       + '<div class="ingest-actions"><button class="btn primary" id="ingest-file-submit">上传并开始处理</button>'
+      + '<button class="btn sm ghost" id="ingest-file-cancel" hidden>取消</button>'
       + '<span class="ingest-error" id="ingest-file-error"></span></div>'
       + '</div>'
       + '<h4 class="ingest-h4">最近任务</h4>'
@@ -486,8 +608,13 @@
     if (urlBtn) urlBtn.onclick = submitUrlForm;
     var fileBtn = $('#ingest-file-submit');
     if (fileBtn) fileBtn.onclick = submitFileForm;
+    var cancelBtn = $('#ingest-url-cancel');
+    if (cancelBtn) cancelBtn.onclick = cancelActiveFlow;
+    var fileCancelBtn = $('#ingest-file-cancel');
+    if (fileCancelBtn) fileCancelBtn.onclick = cancelActiveFlow;
     var urlInput = $('#ingest-url');
     if (urlInput) urlInput.onkeydown = function (e) { if (e.key === 'Enter') submitUrlForm(); };
+    syncFlowUi();
   }
 
   function pickFile(file) {
@@ -512,11 +639,15 @@
     var url = ($('#ingest-url') && $('#ingest-url').value || '').trim();
     if (!url) { setError('#ingest-url-error', '请先粘贴视频链接'); return; }
     if (!/^https?:\/\//i.test(url)) { setError('#ingest-url-error', '链接需要以 http:// 或 https:// 开头'); return; }
+    if (flowActive()) { setError('#ingest-url-error', '上一次提交还在进行，请先等待或点「取消」'); return; }
     setError('#ingest-url-error', '');
     var btn = $('#ingest-url-submit');
     if (btn) { btn.disabled = true; btn.textContent = '正在提交…'; }
+    var flow = startFlow('url');
     requestJSON('/api/v1/ingest', {
       method: 'POST',
+      timeout: SUBMIT_TIMEOUT,
+      signal: flow.ctrl ? flow.ctrl.signal : undefined,
       body: {
         url: url,
         title: ($('#ingest-title') && $('#ingest-title').value || '').trim(),
@@ -526,37 +657,65 @@
       }
     }).then(function (res) {
       toast('已提交，Hub 正在后台处理', 3600);
-      if (res.warnings && res.warnings.length) toast(String(res.warnings[0]), 5000);
+      if (res.warnings && res.warnings.length) toast(String(res.warnings[0]), 6000);
       if (global.LApp && LApp.closeModal) LApp.closeModal();
       return refreshJobs();
     }).catch(function (e) {
+      // 用户主动取消时不再报「失败」，也不用红色错误
+      if (flow.stopped && flow.reason === 'user') return;
       setError('#ingest-url-error', e.message);
       toast('提交失败：' + e.message, 5000);
-    }).finally(function () {
+    }).then(function () {
+      endFlow(flow);
       if (btn) { btn.disabled = false; btn.textContent = '开始处理'; }
     });
   }
 
-  function uploadFile(file, onProgress) {
+  function uploadFile(file, onProgress, flow) {
     return hubBase().then(function (base) {
       if (!base) throw new Error('还没有配置 Hub 地址');
       return new Promise(function (resolve, reject) {
+        if (flow && flow.stopped) { reject(new Error('已取消')); return; }
         var xhr = new XMLHttpRequest();
+        if (flow) flow.xhr = xhr;
+        /* 大文件可以慢慢传，但「完全没进展」要能停下来，否则弱网下永远停在 X%。 */
+        var stallTimer = 0;
+        var stalled = false;
+        var armStall = function () {
+          if (stallTimer) clearTimeout(stallTimer);
+          stallTimer = setTimeout(function () {
+            stalled = true;
+            try { xhr.abort(); } catch (e) {}
+          }, UPLOAD_STALL);
+        };
         xhr.open('POST', base + '/api/v1/upload');
         xhr.setRequestHeader('X-File-Name', file.name || 'upload.bin');
         var token = hubToken();
         if (token) xhr.setRequestHeader('X-Lingua-Token', token);
         xhr.upload.onprogress = function (e) {
+          if (stalled) return;
+          armStall();
           if (e.lengthComputable && onProgress) onProgress(e.loaded / e.total);
         };
         xhr.onload = function () {
+          if (stallTimer) clearTimeout(stallTimer);
+          if (flow) flow.xhr = null;
           var data = {};
           try { data = JSON.parse(xhr.responseText || '{}'); } catch (e) {}
           if (xhr.status >= 200 && xhr.status < 300) resolve(data);
           else reject(new Error((data.error && data.error.message) || ('上传失败 HTTP ' + xhr.status)));
         };
-        xhr.onerror = function () { reject(new Error('上传失败：连不上 Hub')); };
-        xhr.onabort = function () { reject(new Error('上传已取消')); };
+        xhr.onerror = function () {
+          if (stallTimer) clearTimeout(stallTimer);
+          reject(new Error(stalled ? '上传长时间没有进展，已停止；请换网络后重试'
+            : '上传失败：连不上 Hub'));
+        };
+        xhr.onabort = function () {
+          if (stallTimer) clearTimeout(stallTimer);
+          if (flow) flow.xhr = null;
+          reject(new Error(stalled ? '上传长时间没有进展，已停止；请换网络后重试' : '已取消上传'));
+        };
+        armStall();
         xhr.send(file);
       });
     });
@@ -571,6 +730,7 @@
 
   function submitFileForm() {
     if (!S.picked) { setError('#ingest-file-error', '请先选择一个视频或音频文件'); return; }
+    if (flowActive()) { setError('#ingest-file-error', '上一次提交还在进行，请先等待或点「取消」'); return; }
     setError('#ingest-file-error', '');
     var btn = $('#ingest-file-submit');
     if (btn) { btn.disabled = true; btn.textContent = '上传中…'; }
@@ -578,17 +738,23 @@
     var title = ($('#ingest-file-title') && $('#ingest-file-title').value || '').trim();
     var transcribe = !!($('#ingest-file-transcribe') && $('#ingest-file-transcribe').checked);
     var subtitle = S.subtitlePicked;
-    uploadFile(S.picked, setUploadProgress)
+    var flow = startFlow('file');
+    uploadFile(S.picked, setUploadProgress, flow)
       .then(function (up) {
+        if (flow.stopped) throw new Error('已取消');
         if (btn) btn.textContent = subtitle ? '上传字幕…' : '正在提交…';
         var subTask = subtitle
-          ? uploadFile(subtitle).catch(function (e) {
+          ? uploadFile(subtitle, null, flow).catch(function (e) {
+            if (flow.stopped) throw e;
             throw new Error('字幕上传失败：' + e.message);
           })
           : Promise.resolve(null);
         return subTask.then(function (sub) {
+          if (flow.stopped) throw new Error('已取消');
           return requestJSON('/api/v1/ingest', {
             method: 'POST',
+            timeout: SUBMIT_TIMEOUT,
+            signal: flow.ctrl ? flow.ctrl.signal : undefined,
             body: {
               fileId: up.fileId,
               subtitleFileId: sub ? sub.fileId : '',
@@ -601,16 +767,19 @@
       })
       .then(function (res) {
         toast('已提交，Hub 正在后台处理', 3600);
-        if (res.warnings && res.warnings.length) toast(String(res.warnings[0]), 5000);
+        if (res.warnings && res.warnings.length) toast(String(res.warnings[0]), 6000);
         if (global.LApp && LApp.closeModal) LApp.closeModal();
         S.picked = null; S.subtitlePicked = null;
         return refreshJobs();
       })
       .catch(function (e) {
+        // 用户取消只提示「已取消」，不当作失败
+        if (flow.stopped && flow.reason === 'user') return;
         setError('#ingest-file-error', e.message);
         toast('提交失败：' + e.message, 5000);
       })
-      .finally(function () {
+      .then(function () {
+        endFlow(flow);
         if (btn) { btn.disabled = false; btn.textContent = '上传并开始处理'; }
         var bar = $('#ingest-uploadbar');
         if (bar) bar.hidden = true;
@@ -639,6 +808,8 @@
     if (btn) btn.onclick = function () { openPanel('url'); };
     var strip = $('#ingest-strip');
     if (strip) strip.addEventListener('click', onListClick);
+    installLeaveGuard();
+    guardModalClose();
     loadSeen();
     adoptHubBase();
     refreshJobs();
@@ -664,7 +835,9 @@
     statusText: statusText,
     displayTitle: displayTitle,
     jobWarnings: jobWarnings,
+    jobDetail: jobDetail,
     errorText: errorText,
+    requestJSON: requestJSON,
     _state: function () { return S; }
   };
 

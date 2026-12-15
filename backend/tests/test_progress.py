@@ -89,6 +89,78 @@ class UnitProgressTest(unittest.TestCase):
         )
         self.assertEqual(doc["units"]["c|u"]["seconds"], {"phone": 120, "web": 30})
 
+    # ---- 跨端位置协议：posMs 与 posAt 必须同组搬运 ----
+    # Android v0.2.0 及更早只发 seg + posAt。服务端若把「没带 posMs」当成 0，
+    # 网页记下的 5754ms 会被一次手机同步抹成 0，两端秒级续播同时失效。
+
+    def test_legacy_payload_without_pos_ms_keeps_web_position(self):
+        doc = merged({"units": {"c|u": {"seg": 3, "posMs": 5754, "posAt": 100}}})
+        doc = merged(doc, {"units": {"c|u": {"seg": 4, "posAt": 200}}})
+        self.assertEqual(doc["units"]["c|u"]["posMs"], 5754)
+        # seg / posAt 仍然按旧语义推进，旧客户端不会白同步
+        self.assertEqual(doc["units"]["c|u"]["seg"], 4)
+        self.assertEqual(doc["units"]["c|u"]["posAt"], 200)
+
+    def test_legacy_done_only_unit_does_not_erase_position(self):
+        doc = merged(
+            {"units": {"c|u": {"seg": 3, "posMs": 5754, "posAt": 100}}},
+            # Android 对「已完成但不在播」的单元只发完成标记
+            {"units": {"c|u": {"done": True, "doneAt": 50}}},
+        )
+        self.assertTrue(doc["units"]["c|u"]["done"])
+        self.assertEqual(doc["units"]["c|u"]["posMs"], 5754)
+
+    def test_explicit_zero_position_is_still_authoritative(self):
+        doc = merged({"units": {"c|u": {"seg": 3, "posMs": 5754, "posAt": 100}}})
+        doc = merged(doc, {"units": {"c|u": {"seg": 0, "posMs": 0, "posAt": 200}}})
+        # 显式报到 0 是「从头重听」，与「没带字段」区分开
+        self.assertEqual(doc["units"]["c|u"]["posMs"], 0)
+        self.assertEqual(doc["units"]["c|u"]["posAt"], 200)
+
+    def test_old_alias_pos_still_counts_as_position(self):
+        doc = merged({"units": {"c|u": {"seg": 1, "posMs": 900, "posAt": 10}}})
+        doc = merged(doc, {"units": {"c|u": {"seg": 2, "pos": 1200, "posAt": 20}}})
+        self.assertEqual(doc["units"]["c|u"]["posMs"], 1200)
+
+    def test_legacy_payload_round_trip_keeps_android_and_web_in_sync(self):
+        # 网页在 5754ms 停下
+        doc = merged({"units": {"c|u": {"seg": 3, "posMs": 5754, "posAt": 100}},
+                      "last": {"courseId": "c", "unitId": "u", "seg": 3,
+                               "posMs": 5754, "at": 100}})
+        # 手机（旧版）上报：只有 seg + posAt
+        doc = merged(doc, {"units": {"c|u": {"seg": 4, "posAt": 200}},
+                           "last": {"courseId": "c", "unitId": "u", "seg": 4, "at": 200}})
+        self.assertEqual(doc["units"]["c|u"]["posMs"], 5754)
+        self.assertEqual(doc["last"]["posMs"], 5754)
+        self.assertEqual(doc["last"]["seg"], 4)
+
+
+class LastPositionTest(unittest.TestCase):
+    """last 也要带 posMs：只带 seg 时，另一端的「第几秒」续播就丢了。"""
+
+    def test_last_keeps_pos_ms_from_writer(self):
+        doc = merged({"last": {"courseId": "c", "unitId": "u", "seg": 2,
+                               "posMs": 5754, "at": 100}})
+        self.assertEqual(doc["last"], {"courseId": "c", "unitId": "u", "seg": 2,
+                                       "posMs": 5754, "at": 100})
+
+    def test_newer_last_wins_and_older_is_ignored(self):
+        doc = merged({"last": {"courseId": "c", "unitId": "u", "seg": 2,
+                               "posMs": 5754, "at": 100}})
+        doc = merged(doc, {"last": {"courseId": "c", "unitId": "u", "seg": 5,
+                                    "posMs": 9000, "at": 200}})
+        self.assertEqual((doc["last"]["seg"], doc["last"]["posMs"]), (5, 9000))
+        doc = merged(doc, {"last": {"courseId": "c", "unitId": "u", "seg": 1,
+                                    "posMs": 10, "at": 50}})
+        self.assertEqual((doc["last"]["seg"], doc["last"]["posMs"]), (5, 9000))
+
+    def test_legacy_last_without_pos_ms_does_not_move_position_to_new_unit(self):
+        doc = merged({"last": {"courseId": "c", "unitId": "u", "seg": 2,
+                               "posMs": 5754, "at": 100}})
+        doc = merged(doc, {"last": {"courseId": "c2", "unitId": "u2", "seg": 0, "at": 200}})
+        self.assertEqual(doc["last"]["unitId"], "u2")
+        self.assertEqual(doc["last"]["posMs"], 0)
+
 
 class FavoritesAndPlaylistsTest(unittest.TestCase):
     def test_favorite_lww_keeps_newer(self):
