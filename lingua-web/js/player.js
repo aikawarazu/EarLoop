@@ -123,7 +123,7 @@
     var tr = unit.tracks[unit.trackIndex || 0] || unit.tracks[0];
     if (!tr) return Promise.reject(new Error('这一期没有可播放的媒体'));
 
-    var kind = unit.mediaKind || tr.kind || 'audio';
+    var kind = tr.kind || unit.mediaKind || 'audio';
     var el = kind === 'video' ? (this.videoEl || this.audioEl) : (this.audioEl || this.videoEl);
     this.setMedia(el, kind);
     if (kind === 'video') {

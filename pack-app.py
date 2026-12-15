@@ -9,11 +9,13 @@
 
 固定执行以下步骤，任何一步失败立即退出：
   1. 读取当前「Hub 正在投放」的版本（release/version.json，回退 output-metadata.json）
-  2. versionCode = 投放版本 + 1；versionName 默认 patch + 1；写回 build.gradle.kts
-  3. gradlew assembleRelease testReleaseUnitTest -PupdateNotes=...
-  4. 用 Python 重算 APK 的 sha256/size，按 UTF-8 重写 version.json（中文说明不会丢）
-  5. 本地校验：APK 存在、元数据与 APK 逐项一致、版本号严格递增
-  6. 查询 Hub /api/app/version，确认投放版本已生效（Hub 每次请求都读文件，无需重启）
+  2. 校验随包课程资产许可证白名单（源码侧，见 scripts/check_asset_licenses.py）
+  3. versionCode = 投放版本 + 1；versionName 默认 patch + 1；写回 build.gradle.kts
+  4. gradlew assembleRelease testReleaseUnitTest -PupdateNotes=...
+  5. 校验 APK 内 assets/*.json 的许可证白名单（成品侧）
+  6. 用 Python 重算 APK 的 sha256/size，按 UTF-8 重写 version.json（中文说明不会丢）
+  7. 本地校验：APK 存在、元数据与 APK 逐项一致、版本号严格递增
+  8. 查询 Hub /api/app/version，确认投放版本已生效（Hub 每次请求都读文件，无需重启）
 
 绝不允许「源码改了但安装包没更新」再次发生。
 """
@@ -53,7 +55,7 @@ def fail(msg: str) -> None:
 
 
 def step(n: int, msg: str) -> None:
-    print(f"\n[{n}/6] {msg}", flush=True)
+    print(f"\n[{n}/8] {msg}", flush=True)
 
 
 def sha256_file(path: Path) -> str:
@@ -181,6 +183,16 @@ def check_hub(expected_code: int) -> None:
     print("    启动 Hub 后无需重启即可生效；请手动复查 /api/app/version。")
 
 
+def check_asset_licenses(apk: Path | None = None) -> None:
+    """只允许公共领域或已授权内容随包发布；源码与成品各校验一次。"""
+    cmd = [sys.executable, str(REPO / "scripts" / "check_asset_licenses.py")]
+    if apk is not None:
+        cmd += ["--apk", str(apk)]
+    proc = subprocess.run(cmd, cwd=REPO, check=False)
+    if proc.returncode != 0:
+        fail(f"许可证白名单校验未通过（退出码 {proc.returncode}），未投放新版本")
+
+
 def main() -> None:
     ap = argparse.ArgumentParser(description="EarLoop Android 打包投放唯一入口")
     ap.add_argument("--notes", required=True, help="更新说明，会写进 version.json 并展示给用户")
@@ -206,10 +218,13 @@ def main() -> None:
     if not re.fullmatch(r"[0-9]+(?:\.[0-9A-Za-z.-]+)*", new_name):
         fail(f"versionName 格式不合法：{new_name}")
 
-    step(2, f"提升版本为 versionCode={new_code}, versionName={new_name} 并写回 build.gradle.kts")
+    step(2, "校验随包课程资产许可证白名单（源码侧）")
+    check_asset_licenses()
+
+    step(3, f"提升版本为 versionCode={new_code}, versionName={new_name} 并写回 build.gradle.kts")
     write_gradle_version(new_code, new_name)
 
-    step(3, "执行 gradlew assembleRelease testReleaseUnitTest")
+    step(4, "执行 gradlew assembleRelease testReleaseUnitTest")
     if os.name == "nt":
         gradlew = ANDROID / "gradlew.bat"
     else:
@@ -224,15 +239,18 @@ def main() -> None:
     if proc.returncode != 0:
         fail(f"Gradle 构建失败（退出码 {proc.returncode}），未投放新版本")
 
-    step(4, "按实际 APK 重算 sha256/size，UTF-8 重写 version.json")
+    step(5, "校验 APK 内资产许可证白名单（成品侧）")
+    check_asset_licenses(APK)
+
+    step(6, "按实际 APK 重算 sha256/size，UTF-8 重写 version.json")
     meta = write_meta(new_code, new_name, notes)
     print(f"    sha256 = {meta['sha256']}")
     print(f"    size   = {meta['size']}")
 
-    step(5, "本地一致性校验")
+    step(7, "本地一致性校验")
     verify_local(new_code, new_name, notes)
 
-    step(6, "查询 Hub /api/app/version 确认投放")
+    step(8, "查询 Hub /api/app/version 确认投放")
     if args.no_hub_check:
         print("    [跳过] --no-hub-check")
     else:

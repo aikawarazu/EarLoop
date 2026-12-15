@@ -42,6 +42,7 @@ def build_router() -> Router:
     r.add("GET", r"/api/v1/progress", "v1_progress")
     r.add("GET", r"/api/v1/jobs", "v1_jobs")
     r.add("GET", r"/api/v1/jobs/(?P<job>[^/]+)", "v1_job")
+    r.add("GET", r"/api/v1/ingest/capabilities", "v1_ingest_capabilities")
     r.add("GET", r"/api/v1/series/(?P<sid>[^/]+)/estimate", "v1_estimate")
     r.add("GET", r"/api/v1/series/(?P<sid>[^/]+)/units/(?P<uid>[^/]+)/paths", "v1_paths")
     r.add("GET", r"/api/v1/series/(?P<sid>[^/]+)/units/(?P<uid>[^/]+)/subtitles", "v1_subtitles")
@@ -54,6 +55,8 @@ def build_router() -> Router:
     r.add("GET", r"/api/v1/content/(?P<sid>[^/]+)/(?P<uid>[^/]+)", "v1_content")
 
     r.add("POST", r"/api/v1/upload", "upload_inbox")
+    r.add("POST", r"/api/v1/ingest", "v1_post_ingest")
+    r.add("POST", r"/api/v1/ingest/jobs/(?P<job>[^/]+)/retry", "v1_post_ingest_retry")
     r.add("POST", r"/api/v1/import/langstu", "v1_post_import_langstu")
     r.add("POST", r"/api/v1/import", "v1_post_import")
     r.add("POST", r"/api/v1/progress", "v1_post_progress")

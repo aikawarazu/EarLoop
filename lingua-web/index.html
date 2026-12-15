@@ -16,6 +16,7 @@
 <link rel="stylesheet" href="css/vel-unified.css">
 <link rel="stylesheet" href="css/source-dock.css">
 <link rel="stylesheet" href="css/vocab-ui.css">
+<link rel="stylesheet" href="css/ingest.css">
 <script src="js/study-ui.js" defer></script>
 </head>
 <body>
@@ -39,14 +40,16 @@
   <section id="view-library" class="view on">
     <div class="hero-min">
       <h1>把现成影音，变成逐句可练的课</h1>
-      <p>从资源站载入课程：逐句字幕与媒体分开存放，学习记录保存在你自己的服务器。句停、盲听、倍速、点词存生词，一次到位。</p>
+      <p>粘贴视频链接或上传文件，也可以从资源站载入现成课程；逐句字幕与媒体分开存放，学习记录保存在你自己的服务器。句停、盲听、倍速、点词存生词，一次到位。</p>
       <div class="tags"><span>视频 + 音频</span><span>逐句精听</span><span>可离线</span><span>数据自持</span></div>
     </div>
     <div class="import-bar">
-      <button id="btn-sync" class="btn primary">添加资源</button>
+      <button id="btn-ingest" class="btn primary">＋ 添加课程</button>
+      <button id="btn-sync" class="btn">从资源站添加</button>
       <button id="btn-sync-materials" class="btn">同步教材</button>
-      <span class="muted sm">课程、字幕与媒体来自资源地址；学习记录保存在你自己的服务器。</span>
+      <span class="muted sm">粘贴视频链接或上传文件，Hub 会在后台完成下载、转码、字幕与入库。</span>
     </div>
+    <div id="ingest-strip" class="ingest-strip" hidden></div>
     <div id="sync-strip" class="sync-strip" style="display:none"></div>
     <h3 class="sec-title">我的课程</h3>
     <div id="lib-courses" class="course-list"></div>
@@ -248,6 +251,7 @@
 <script src="js/sync.js"></script>
 <script src="js/modes.js"></script>
 <script src="js/app.js"></script>
+<script src="js/ingest.js"></script>
 <script src="js/learn.js"></script>
 <script src="js/plan-ui.js"></script>
 <script src="js/collections.js"></script>

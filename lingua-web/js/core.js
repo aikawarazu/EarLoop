@@ -209,6 +209,7 @@
       source: pkg.source || null,
       groups: pkg.groups || [],
       mediaKind: pkg.mediaKind || 'audio',
+      delivery: pkg.delivery || '',
       cover: abs(pkg.cover, base),
       revision: pkg.revision || '',
       updatedAt: pkg.updatedAt || '',
@@ -347,7 +348,7 @@
         /* CEFR 难度勾选：默认全选；旧教材未标注 level 的条目始终显示 */
         levels: { A1: true, A2: true, B1: true, B2: true, C1: true, C2: true }
       },
-      sync: { base: 'http://langsync.local:31366', revision: '', lastSync: 0, libraryTitle: '', autoUpdate: true, lastAutoCheck: 0 },
+      sync: { base: 'http://langsync.local:31366', revision: '', lastSync: 0, lastProgressSync: 0, lastSyncError: '', lastSyncErrorAt: 0, libraryTitle: '', autoUpdate: true, lastAutoCheck: 0 },
       units: {}, vocab: [], notes: {},
       stats: { goal: 15, goalAt: 0, days: {} },
       remoteDays: {},

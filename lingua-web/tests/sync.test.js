@@ -51,6 +51,37 @@ test('backend course listing uses the explicitly tested server address', async (
   assert.deepEqual(urls, ['http://new.local/api/courses']);
 });
 
+test('series import can target the Hub serving the page', async () => {
+  const urls = [];
+  const normalized = [];
+  const saved = [];
+  const context = {
+    console,
+    Promise,
+    setTimeout,
+    clearTimeout,
+    location: { href: 'http://localhost/' },
+    fetch(url) {
+      urls.push(url);
+      return Promise.resolve({ ok: true, json: () => Promise.resolve({ id: 's1', title: 'S1', units: [] }) });
+    },
+    LCore: {
+      state() { return { sync: { base: 'http://old.local' }, settings: {} }; },
+      normalizePackage(pkg, base) { normalized.push(base); return { ...pkg, units: [], syncBase: base }; },
+      saveCourse(id, payload) { saved.push([id, payload.base]); return Promise.resolve(); },
+    },
+  };
+  context.window = context;
+  context.global = context;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../js/sync.js'), 'utf8'), context);
+
+  await context.LSync.importSeries('s1', { base: 'http://127.0.0.1:31366/' });
+
+  assert.deepEqual(urls, ['http://127.0.0.1:31366/api/series/s1']);
+  assert.deepEqual(normalized, ['http://127.0.0.1:31366/library/s1/']);
+  assert.deepEqual(saved, [['s1', 'http://127.0.0.1:31366/library/s1/']]);
+});
+
 test('backend course import uses the tested server for requests and relative assets', async () => {
   const urls = [];
   const normalized = [];
@@ -78,6 +109,19 @@ test('backend course import uses the tested server for requests and relative ass
 
   assert.deepEqual(urls, ['http://new.local/api/course?path=folder%2Fcourse.json']);
   assert.deepEqual(normalized, ['http://new.local/library/course/']);
+});
+
+test('persisted series keeps delivery metadata', async () => {
+  let saved = null;
+  const sync = loadSync({
+    saveCourse(id, payload) { saved = payload; return Promise.resolve(); },
+  });
+  await sync.persistCourse({
+    id: 's1', title: 'S1', subtitle: '', mediaKind: 'audio',
+    cover: '', delivery: 'external', source: null, groups: [],
+    revision: 'r1', updatedAt: '', methods: [], units: [],
+  });
+  assert.equal(saved.pkg.delivery, 'external');
 });
 
 test('series download reports partial failures instead of only a total count', async () => {
@@ -180,8 +224,7 @@ test('manifest import stores a subscription and pending counter works', async ()
   assert.equal(st.sync.pending, 0);
 });
 
-test('resourceBase falls back to personal base and loads runtime config', async () => {
-  const st = { sync: { base: 'http://nas.local:31366/' }, settings: {} };
+test('resourceBase falls back to personal base and loads runtime config', async () => {  const st = { sync: { base: 'http://nas.local:31366/' }, settings: {} };
   const urls = [];
   const context = {
     console, Promise, setTimeout, clearTimeout,
@@ -214,3 +257,31 @@ test('resourceBase falls back to personal base and loads runtime config', async 
   assert.equal(conf.features.admin, false);
 });
 
+test('progress push records its own timestamp instead of faking a material sync', async () => {
+  const st = {
+    sync: { base: 'http://nas.local:31366', lastSync: 0 }, settings: {},
+    units: {}, stats: { days: {} }, favorites: [], playlists: [],
+    favDeleted: {}, playlistDeleted: {}, playlistRefDeleted: {},
+  };
+  const context = {
+    console, Promise, setTimeout, clearTimeout,
+    location: { href: 'http://localhost/' },
+    navigator: { platform: 'test' },
+    localStorage: { getItem() { return 'web-test'; }, setItem() {} },
+    fetch() { return Promise.resolve({ ok: true, json: () => Promise.resolve({ doc: {} }) }); },
+    LCore: {
+      state() { return st; },
+      save() {},
+      dayStats() { return {}; },
+      unitState() { return {}; },
+    },
+  };
+  context.window = context;
+  context.global = context;
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '../js/sync.js'), 'utf8'), context);
+
+  await context.LSync.pushProgress();
+
+  assert.equal(st.sync.lastSync, 0);
+  assert.ok(st.sync.lastProgressSync > 0);
+});

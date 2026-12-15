@@ -179,11 +179,18 @@
         player: function () { return App.player; },
         unit: function () { return App.unit; },
         rerender: function () { if (App.unit) renderSegments(App.player.segments, App.unit.resolvedContent); },
+        answersHidden: function () {
+          return App.tab === 'dictation' && !(window.LLearn && window.LLearn.answersHidden && window.LLearn.answersHidden());
+        },
         onModeChange: function (id) {
           App.subMode = id;
           updateControls();
           var i = App.player.cur >= 0 ? App.player.cur : 0;
-          window.LModes.onSegment(i, App.player.segments[i] || null);
+          var seg = App.player.segments[i];
+          window.LModes.onSegment(i, seg || null);
+          // 大字幕卡与屏内重点词不跟模式渲染，切换盲听后会残留原句答案。
+          if (window.LStudyUI && seg) window.LStudyUI.cueCard(seg, fmtMs(seg.start) + ' - ' + fmtMs(seg.end), i);
+          renderVocabRail();
         },
         onJumpSeg: function (i, word) { jumpToSeg(i, word); },
         chapterForSegment: function (i) {
@@ -350,6 +357,11 @@
 
   /* ================= 教材库 ================= */
   function refreshLibrary() {
+    var box = $('#lib-courses');
+    // 首屏 IndexedDB 还没返回时先给一句加载态，避免「我的课程」下面一片空白
+    if (box && !box.innerHTML.trim()) {
+      box.innerHTML = '<div class="loading">正在读取本地课程…</div>';
+    }
     return C.listCourses().then(function (ids) {
       return Promise.all(ids.map(function (id) {
         return C.getCourse(id).then(function (rec) {
@@ -361,6 +373,8 @@
             id: id, title: p.title || id, subtitle: p.subtitle || '',
             unitCount: (p.units || []).length,
             license: (p.source && p.source.license) || '',
+            ingested: !!(p.source && p.source.ingest),
+            delivery: p.delivery || '',
             origin: rec.origin || p.origin || 'import',
             mediaKind: Object.keys(kinds).length > 1 ? 'mixed' : (Object.keys(kinds)[0] || 'audio'),
             cover: p.cover || '', revision: rec.revision || p.revision || ''
@@ -370,28 +384,46 @@
     }).then(function (list) {
       App.library = list.filter(Boolean);
       renderLibrary();
-    }).catch(function (e) { toast('读取教材库失败：' + e.message, 4000); });
+    }).catch(function (e) {
+      toast('读取教材库失败：' + e.message, 4000);
+      var box = $('#lib-courses');
+      if (!box) return;
+      box.innerHTML = '<div class="empty"><div class="empty-ic">!</div>'
+        + '<h3>教材库没读出来</h3>'
+        + '<p>' + esc(e.message || '本地数据库暂时不可用') + '。学习记录仍在本地，可以重试一次。</p>'
+        + '<p><button class="btn sm" id="lib-retry">重试</button></p></div>';
+      var retry = $('#lib-retry');
+      if (retry) retry.onclick = function () {
+        box.innerHTML = '<div class="loading">重新读取本地课程…</div>';
+        refreshLibrary();
+      };
+    });
   }
 
   function renderLibrary() {
     var box = $('#lib-courses');
     if (!App.library.length) {
       box.innerHTML = '<div class="empty"><div class="empty-ic">◉</div><h3>还没有课程</h3>'
-        + '<p>还没有课程。点上方「添加资源」从资源站载入。</p></div>';
+        + '<p>点上方「添加课程」粘贴链接或上传文件，Hub 会在后台把它变成可学习的课程；'
+        + '已有资源站时也可以点「从资源站添加」载入现成课程。</p></div>';
       return;
     }
     box.innerHTML = App.library.map(function (c) {
       var kindLabel = c.mediaKind === 'video' ? '视频' : (c.mediaKind === 'mixed' ? '视频 + 音频' : '音频');
+      var deliveryLabel = c.delivery === 'external' ? '外链'
+        : (c.delivery === 'mixed' ? '本地+外链' : (c.delivery === 'none' ? '无媒体' : ''));
       return '<div class="course-card' + (c.origin === 'sync' ? ' is-sync' : '') + '" data-id="' + esc(c.id) + '">'
         + '<div class="cc-main"><div class="cc-title">' + esc(c.title)
         + '<span class="badge">' + kindLabel + '</span>'
-        + ((c.origin === 'sync' || c.origin === 'backend') ? '<span class="badge">资源站</span>' : '') + '</div>'
+        + (deliveryLabel ? '<span class="badge">' + deliveryLabel + '</span>' : '')
+        + ((c.origin === 'sync' || c.origin === 'backend')
+          ? '<span class="badge">' + (c.ingested ? '添加课程' : '资源站') + '</span>' : '') + '</div>'
         + '<div class="cc-sub">' + esc(c.subtitle || '') + (c.subtitle ? ' · ' : '') + c.unitCount + ' 期</div>'
         + (c.license ? '<div class="cc-lic">' + esc(c.license) + '</div>' : '') + '</div>'
         + '<div class="cc-actions">'
         + '<button class="btn sm" data-act="open" data-id="' + esc(c.id) + '">打开</button>'
         + ((c.origin === 'sync' || c.origin === 'backend')
-          ? '<button class="btn sm ghost" data-act="refresh" data-id="' + esc(c.id) + '" title="从资源站重新拉取这门教材">同步</button>' : '')
+          ? '<button class="btn sm ghost" data-act="refresh" data-id="' + esc(c.id) + '" title="从 Hub 重新拉取这门课程">同步</button>' : '')
         + '<button class="btn sm ghost" data-act="del" data-id="' + esc(c.id) + '">移除</button></div></div>';
     }).join('');
   }
@@ -610,11 +642,32 @@
     s.sync.revision = rev || '';
     s.sync.lastSync = Date.now();
     s.sync.lastAutoCheck = Date.now();
+    s.sync.lastSyncError = '';
+    s.sync.lastSyncErrorAt = 0;
     if (typeof C.save === 'function') C.save();
   }
 
+  /* 连接徽标只认真实结果：失败要留下时间戳，成功要覆盖它，
+     不能因为「配置过地址」就一直点亮绿灯。 */
+  function markSyncFailure(message) {
+    var s = C.state();
+    s.sync.lastSyncError = String(message || '同步失败');
+    s.sync.lastSyncErrorAt = Date.now();
+    if (typeof C.save === 'function') C.save();
+    renderSyncStrip();
+  }
+
+  function markSyncOk() {
+    var s = C.state();
+    s.sync.lastSync = Date.now();
+    s.sync.lastSyncError = '';
+    s.sync.lastSyncErrorAt = 0;
+    if (typeof C.save === 'function') C.save();
+    renderSyncStrip();
+  }
+
   /* 只同步本地已有的资源站课程：首次 full 同步不能把服务器上所有系列
-     悄悄塞进「我的课程」，添加新教材仍走「添加资源」。 */
+     悄悄塞进「我的课程」，添加新教材仍走「从资源站添加」。 */
   function localRemoteIds() {
     return C.listCourses().then(function (ids) {
       return Promise.all(ids.map(function (id) {
@@ -647,6 +700,7 @@
             .then(function () { return clearEpisodeCache(id); });
         })).then(function () {
           if (!failed) commitSyncRevision(r.revision);
+          else markSyncFailure('部分教材同步失败');
           refreshLibrary(); renderSyncStrip();
           if (o.quiet) toast('已自动同步 ' + changed.length + ' 门教材');
           else toast(failed ? '已同步 ' + (changed.length - failed) + ' 门，' + failed + ' 门失败'
@@ -655,6 +709,7 @@
         });
       });
     }).catch(function (e) {
+      markSyncFailure(e.message || String(e));
       if (!o.quiet) toast('检查失败：' + e.message, 4200);
       return { changed: [], error: e };
     }).finally(function () { syncInFlight = null; });
@@ -685,20 +740,34 @@
         return course;
       });
     }).then(function (course) {
+      markSyncOk();
       if (!quiet) toast('已同步：' + ((course && course.title) || id));
       return course;
-    }).catch(function (e) { if (!quiet) toast('同步失败：' + e.message, 4200); });
+    }).catch(function (e) {
+      markSyncFailure(e.message || String(e));
+      if (!quiet) toast('同步失败：' + e.message, 4200);
+    });
   }
 
   function renderSyncStrip() {
     var el = $('#sync-strip');
     if (!el) return;
-    var s = C.state().sync || {};
-    var b = s.base || (C.state().settings.syncBase || '');
+    var st = C.state();
+    var s = st.sync || {};
+    var b = s.base || (st.settings && st.settings.syncBase) || '';
     if (!b) { el.style.display = 'none'; return; }
     el.style.display = '';
-    el.innerHTML = '<span class="dot"></span><b>' + esc(b) + '</b>'
-      + (s.lastSync ? '<span class="muted sm">上次同步 ' + new Date(s.lastSync).toLocaleString() + ' · r' + esc(s.revision || '-') + '</span>' : '<span class="muted sm">尚未同步</span>')
+    var lastSync = Number(s.lastSync) || 0;
+    var errAt = Number(s.lastSyncErrorAt) || 0;
+    var errMsg = String(s.lastSyncError || '');
+    // 失败时间晚于最近一次成功才算「当前失败」；成功后错误时间戳已被清掉。
+    var failed = errAt > 0 && errAt >= lastSync;
+    var dot = failed ? 'warn' : (lastSync > 0 ? 'ok' : 'idle');
+    var stateText = failed ? '连接失败' : (lastSync > 0 ? '已连接' : '未检测');
+    el.innerHTML = '<span class="dot ' + dot + '" title="' + esc(errMsg || stateText) + '"></span><b>' + esc(b) + '</b>'
+      + '<span class="sync-state ' + (failed ? 'warn' : 'muted') + ' sm">' + stateText + '</span>'
+      + (lastSync ? '<span class="muted sm">上次同步 ' + new Date(lastSync).toLocaleString() + ' · r' + esc(s.revision || '-') + '</span>' : '<span class="muted sm">尚未同步</span>')
+      + (failed && errMsg ? '<span class="warn sm" title="' + esc(errMsg) + '">上次同步失败</span>' : '')
       + '<span class="muted sm">自动检查：' + (s.autoUpdate === false ? '关' : '开') + '</span>'
       + (Number(s.pending) > 0 ? '<span class="warn sm">待同步 ' + Number(s.pending) + ' 项</span>' : '')
       + '<span class="spacer"></span>'
@@ -712,14 +781,15 @@
   function showSyncPanel() {
     var st = C.state();
     var b = (st.sync && st.sync.base) || (st.settings && st.settings.syncBase) || '';
-    openModal('添加资源',
-      '<p class="muted sm">从资源站选择课程加入我的课程库。学习记录始终保存在你自己的服务器。</p>'
+    openModal('从资源站添加',
+      '<p class="muted sm">服务器地址既用于读取课程，也用于保存学习记录；连不上时下面的状态会如实显示失败。</p>'
       + '<div class="set-row"><input id="sync-base" class="input" placeholder="http://langsync.local:31366" value="' + esc(b) + '">'
       + '<button class="btn sm" id="sync-save">保存</button>'
       + '<button class="btn sm ghost" id="sync-test">测试</button></div>'
       + '<div id="sync-status" class="sync-status muted sm">未连接</div>'
+      + '<p class="muted sm">资源清单地址（manifest.json）只用于登记订阅，不会自动加入课程库。</p>'
       + '<div class="set-row"><input id="manifest-url" class="input" placeholder="https://.../manifest.json">'
-      + '<button class="btn sm" id="manifest-import">从资源地址导入</button></div>'
+      + '<button class="btn sm" id="manifest-import">登记资源地址</button></div>'
       + '<div id="sync-list" class="src-list"></div>');
     $('#sync-test').onclick = function () {
       var url = $('#sync-base').value.trim();
@@ -733,8 +803,12 @@
     };
     $('#sync-save').onclick = function () {
       var url = window.LSync.setBase($('#sync-base').value.trim());
-      if (!url) { toast('请填写服务器地址'); return; }
-      $('#sync-status').textContent = '正在读取课程…';
+      if (!url) {
+        $('#sync-status').innerHTML = '<span class="warn">请填写服务器地址</span>';
+        toast('请填写服务器地址');
+        return;
+      }
+      $('#sync-status').textContent = '地址已保存 · 正在读取课程…';
       loadSyncList(url);
       refreshBackendCourses();
       renderSyncStrip();
@@ -743,9 +817,9 @@
     if (mi) mi.onclick = function () {
       var u = $('#manifest-url').value.trim();
       if (!u) { toast('请填写资源地址'); return; }
-      $('#sync-status').textContent = '正在导入资源地址…';
+      $('#sync-status').textContent = '正在登记资源地址…';
       window.LSync.importManifest(u).then(function (r) {
-        $('#sync-status').innerHTML = '<span class="ok">✓ 已加入 ' + esc(r.title) + '</span> · '
+        $('#sync-status').innerHTML = '<span class="ok">✓ 已登记资源地址：' + esc(r.title) + '</span> · '
           + r.unitCount + ' 期 · ' + r.files + ' 个文件';
         renderSyncStrip();
       }).catch(function (e) {
@@ -769,11 +843,22 @@
     } catch (e) {}
   }
 
+  /* 读取课程列表就是对该地址的一次真实探测：成功/失败都写回同一个状态行，
+     不能停在「正在读取课程…」，也不能失败后还显示成功。 */
+  function setSyncStatus(kind, text) {
+    var el = $('#sync-status');
+    if (!el) return;
+    el.innerHTML = '<span class="' + (kind === 'ok' ? 'ok' : 'warn') + '">' + text + '</span>';
+  }
+
   function loadSyncList(url) {
     var box = $('#sync-list');
     if (!box) return;
     box.innerHTML = '<p class="muted sm">读取中…</p>';
     window.LSync.listBackendCourses({ base: url }).then(function (list) {
+      setSyncStatus('ok', list.length
+        ? '✓ 已连接 · 资源站有 ' + list.length + ' 门课程包'
+        : '✓ 已连接 · 资源站还没有课程包');
       if (!list.length) { box.innerHTML = '<p class="muted sm">资源站还没有课程包</p>'; return; }
       box.innerHTML = list.map(function (c) {
         return '<div class="src-row" data-path="' + esc(c.path) + '">'
@@ -790,6 +875,7 @@
       };
       renderSyncStrip();
     }).catch(function (e) {
+      setSyncStatus('warn', '✗ 读取失败：' + esc(e.message));
       box.innerHTML = '<p class="warn">读取失败：' + esc(e.message) + '</p>';
     });
   }
@@ -1114,7 +1200,8 @@
   function renderStageMeta() {
     var u = App.unit;
     if (!u) return;
-    var isVideo = (u.mediaKind === 'video');
+    var tr = (u.tracks && (u.tracks[u.trackIndex || 0] || u.tracks[0])) || null;
+    var isVideo = tr && tr.kind ? tr.kind === 'video' : (u.mediaKind === 'video');
     onMediaChange(isVideo ? 'video' : 'audio');
     var metaEl = $('#study-media-meta');
     if (metaEl) metaEl.textContent = (isVideo ? '视频' : '音频')
@@ -1228,17 +1315,21 @@
       return;
     }
     var notes = C.unitState(App.active.id, App.unit.id).notes || {};
+    // 盲听 / 听写时答案不进 DOM：只渲染占位符，切回普通模式再整表重建。
+    var hidden = !!(window.LModes && window.LModes.answersHidden && window.LModes.answersHidden());
     function row(s, i) {
       return '<div class="seg" data-i="' + i + '">'
-        + '<div class="seg-body"><div class="seg-en">' + wordsHtml(s.en) + '</div>'
-        + (s.zh ? '<div class="seg-zh">' + esc(s.zh) + '</div>' : '')
-        + (notes['s' + i] ? '<div class="seg-note">✎ ' + esc(notes['s' + i]) + '</div>' : '')
+        + '<div class="seg-body"><div class="seg-en' + (hidden ? ' seg-masked' : '') + '"' + (hidden ? ' aria-hidden="true"' : '') + '>'
+        + (hidden ? '· · · · ·' : wordsHtml(s.en)) + '</div>'
+        + (!hidden && s.zh ? '<div class="seg-zh">' + esc(s.zh) + '</div>' : '')
+        + (!hidden && notes['s' + i] ? '<div class="seg-note">✎ ' + esc(notes['s' + i]) + '</div>' : '')
         + '</div>'
         + '<div class="seg-meta"><span class="seg-index">#' + (i + 1) + '</span>'
         + '<span class="seg-time">' + fmtMs(s.start) + ' - ' + fmtMs(s.end) + '</span>'
         + '<div class="seg-actions"><button type="button" data-seg-act="speak" data-i="' + i + '" title="朗读这句" aria-label="朗读这句">♪</button>'
         + '<button type="button" data-seg-act="fav" data-i="' + i + '" title="收藏这句" aria-label="收藏这句">☆</button>'
-        + '<button type="button" data-seg-act="copy" data-i="' + i + '" title="复制这句" aria-label="复制这句">⧉</button></div></div>'
+        + (hidden ? '' : '<button type="button" data-seg-act="copy" data-i="' + i + '" title="复制这句" aria-label="复制这句">⧉</button>')
+        + '</div></div>'
         + '</div>';
     }
     function rows(start, end) {
@@ -1260,9 +1351,27 @@
     var activeSeg = $('#seg-list .seg[data-i="' + App.curSeg + '"]') || $('#seg-list .seg');
     if (activeSeg) activeSeg.classList.add('active');
     if (window.LModes) {
-      window.LModes.decorate($('#seg-list'), segs, App.unit);
-      if (window.LModes.annotationIndex) window.LModes.annotationIndex(App.unit, segs);
+      // 隐藏答案时也不做词级装饰：title / 词组标签 / 语法标签同样会泄题。
+      if (!hidden) {
+        window.LModes.decorate($('#seg-list'), segs, App.unit);
+        if (window.LModes.annotationIndex) window.LModes.annotationIndex(App.unit, segs);
+      }
     }
+  }
+
+  /* 进出听写页时字幕列表与大字幕要一起重建：
+     听写中答案不渲染进 DOM，离开后必须恢复原文。 */
+  function refreshStudyAnswers(prevTab) {
+    if (!App.unit) return;
+    if ((prevTab === 'dictation') === (App.tab === 'dictation')) return;
+    renderSegments(App.player.segments, App.unit.resolvedContent);
+    if (window.LModes) {
+      var i = App.player.cur >= 0 ? App.player.cur : 0;
+      var seg = App.player.segments[i];
+      window.LModes.onSegment(i, seg || null);
+      if (window.LStudyUI && seg) window.LStudyUI.cueCard(seg, fmtMs(seg.start) + ' - ' + fmtMs(seg.end), i);
+    }
+    renderVocabRail();
   }
 
   function chapterForSegment(i) {
@@ -2808,6 +2917,7 @@
     $$('#view-study .tabs .tab, #view-study [data-tab]').forEach(function (b) {
       b.onclick = function () {
         if (window.LLearn) window.LLearn.leavePanel();
+        var prevTab = App.tab;
         App.tab = b.dataset.tab;
         if (App.tab === 'shadow' && window.LModes) {
           window.LModes.set('shadow');
@@ -2816,6 +2926,7 @@
         renderPanel();
         var panel = $('#panel');
         if (panel) panel.classList.add('show');
+        refreshStudyAnswers(prevTab);
       };
     });
 
@@ -3031,6 +3142,7 @@
     },
     showView: showView,
     goTo: goTo,
+    openCourse: openCourse,
     openUnit: openUnit,
     openAdjacent: openAdjacent,
     updateControls: updateControls,
@@ -3040,9 +3152,11 @@
     activeTab: function () { return App.tab; },
     setTab: function (t) {
       if (window.LLearn) window.LLearn.leavePanel();
+      var prev = App.tab;
       App.tab = t; renderPanel();
       var panel = $('#panel');
       if (panel) panel.classList.add('show');
+      refreshStudyAnswers(prev);
     },
     renderSegments: function () {
       if (App.unit) renderSegments(App.player.segments, App.unit.resolvedContent);

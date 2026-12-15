@@ -170,6 +170,21 @@
   #view-study .learn-control-dock__group--center { justify-content:center; overflow:visible; }
   #view-study .learn-control-dock__divider { display:none; }
 }
+@media (max-width:640px) {
+  /* 手机上不再把控制条切成「左右各 70px 的小滚动窗」：
+     播放/上下句排在最前，其余按钮组成一条可横滑的控制带。 */
+  #view-study .learn-control-dock__actions--wide {
+    display:flex; align-items:center; justify-content:flex-start;
+    gap:12px; padding:4px 10px 8px;
+    overflow-x:auto; overflow-y:hidden; scrollbar-width:none;
+  }
+  #view-study .learn-control-dock__actions--wide::-webkit-scrollbar { display:none; }
+  #view-study .learn-control-dock__actions--wide > * { flex:0 0 auto; }
+  #view-study .learn-control-dock__group--center { order:-1; overflow:visible; }
+  #view-study .learn-control-dock__group:not(.learn-control-dock__group--center) {
+    overflow:visible; flex-wrap:nowrap;
+  }
+}
 @media (max-height:700px) {
   #view-study .learn-control-dock {
     --dock-progress-gap:4px; --dock-progress-height:10px; margin-bottom:6px;

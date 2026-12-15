@@ -3,9 +3,7 @@ package com.lingua.app
 import com.lingua.app.data.course.CourseParser
 import com.lingua.app.data.course.SegRange
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertTrue
 import org.junit.Test
-import java.io.File
 
 class CourseParserTest {
 
@@ -24,62 +22,15 @@ class CourseParserTest {
     }
 
     @Test
-    fun `loads the supplied NCE1 package as-is`() {
-        val file = File("src/main/assets/data_courses_nce1.json")
-        assertTrue("asset missing: ${file.absolutePath}", file.exists())
-        val course = CourseParser.parse(file.readText())
-
-        assertEquals(1, course.schemaVersion)
-        assertEquals("nce1", course.id)
-        assertEquals(72, course.units.size)
-        assertEquals(3, course.groups.size)
-        assertEquals("Excuse Me", course.units.first().title)
-        assertEquals(2, course.units.first().audio.size)
-        assertTrue(course.units.all { it.audio.isNotEmpty() })
-        assertTrue(course.units.all { it.audio.first().url.startsWith("https://") })
-        assertTrue(course.units.all { it.audio.first().lrc.isNotBlank() })
-        assertTrue(course.units.all { it.contentRef.isNotBlank() })
-        assertTrue(course.license.isNotBlank())
-        assertTrue(course.audioNote.contains("外链"))
-    }
-
-    @Test
-    fun `built-in Coffee Break English sample uses absolute episode links`() {
-        val file = File("src/main/assets/coffeebreakenglish.json")
-        assertTrue("sample missing: ${file.absolutePath}", file.exists())
-        val course = CourseParser.parse(file.readText())
-        assertEquals("cbe", course.id)
-        assertEquals(50, course.units.size)
-        assertTrue(course.units.all { it.audio.isNotEmpty() })
-        assertTrue(course.units.all { it.audio.first().url.startsWith("https://") })
-        assertTrue(course.units.all { it.contentRef.isNotBlank() })
-    }
-
-    @Test
-    fun `external Coffee Break English package declares no timeline tracks`() {
-        val file = File("src/main/assets/coffeebreakenglish.json")
-        assertTrue("sample missing: ${file.absolutePath}", file.exists())
-        val course = CourseParser.parse(file.readText())
-        // 官方播客没有字幕轨：外链版只能整课播放，逐句链路要靠自备 LRC 补齐
-        assertEquals(0, course.units.flatMap { it.audio }.count { it.lrc.isNotBlank() })
-        assertTrue(course.license.contains("不自托管"))
-    }
-
-    @Test
-    fun `NCE1 keeps its external LRC timelines`() {
-        val course = CourseParser.parse(File("src/main/assets/data_courses_nce1.json").readText())
-        assertTrue(course.units.all { unit ->
-            unit.audio.all { track -> track.lrc.startsWith("https://") }
-        })
-    }
-
-    @Test
     fun `offline packages keep their base directory`() {
-        val file = File("src/main/assets/data_courses_nce1.json")
-        if (!file.exists()) return
-        val course = CourseParser.parse(file.readText(), "/data/user/0/com.lingua.app/files/courses/demo")
-        assertEquals("/data/user/0/com.lingua.app/files/courses/demo", course.baseDir)
-        assertEquals(72, course.units.size)
+        val pkg = CourseParser.parse(
+            """{"schemaVersion":1,"id":"demo","title":"Demo","units":[
+                 {"id":"u1","index":1,"audio":[{"url":"media/001.mp3","lrc":"subtitles/001.lrc"}]},
+                 {"id":"u2","index":2,"audio":[{"url":"media/002.mp3"}]}]}""",
+            "/data/user/0/com.lingua.app/files/courses/demo"
+        )
+        assertEquals("/data/user/0/com.lingua.app/files/courses/demo", pkg.baseDir)
+        assertEquals(2, pkg.units.size)
     }
 
     @Test
@@ -180,15 +131,5 @@ class CourseParserTest {
         val track = pkg.units.single().audio.single()
 
         assertEquals(null, track.pack("missing"))
-    }
-
-    @Test
-    fun `no local audio is embedded in the package`() {
-        val file = File("src/main/assets/data_courses_nce1.json")
-        if (!file.exists()) return
-        val tracks = CourseParser.parse(file.readText()).units.flatMap { it.audio }
-        assertEquals(108, tracks.size)
-        assertEquals(0, tracks.count { !it.url.startsWith("https://") })
-        assertEquals(0, tracks.count { !it.lrc.startsWith("https://") })
     }
 }

@@ -1,13 +1,14 @@
-/* sw.js · v13 — 只缓存同源 app shell。
+/* sw.js · v16 — 只缓存同源 app shell。
    同步服务器（跨域 /api、/library）一律不拦：期数据由 LSync 写 IndexedDB，媒体 Blob 也进 IndexedDB，
    这样换服务器地址后缓存不会指向旧主机。 */
-var CACHE = 'lingua-shell-v13';
+var CACHE = 'lingua-shell-v16';
 var SHELL = [
   './', './index.html',
   './css/app.css', './css/study.css', './css/theme-warm.css',
   './css/select-ui.css', './css/vel-unified.css', './css/source-dock.css', './css/vocab-ui.css',
+  './css/ingest.css',
   './js/select-ui.js', './js/vocab-ui.js', './js/core.js', './js/player.js', './js/sync.js', './js/modes.js', './js/study-ui.js',
-  './js/app.js', './js/learn.js', './js/collections.js', './js/methods.js',
+  './js/app.js', './js/ingest.js', './js/learn.js', './js/collections.js', './js/methods.js',
   './manifest.webmanifest',
   './icons/icon-192.png', './icons/icon-512.png', './icons/icon-maskable-512.png'
 ];

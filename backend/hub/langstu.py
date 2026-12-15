@@ -31,7 +31,32 @@ from .config import Config
 USER_AGENT = "LinguaHub/0.2 (+https://github.com/aikawarazu/langstu)"
 TIMEOUT = 30
 MAX_MEDIA = 1024 ** 3
+MAX_MEDIA_TOTAL = 2 * 1024 ** 3
+MAX_JSON = 16 * 1024 ** 2
+MAX_ALBUMS = 20
+MAX_UNITS = 500
 MEDIA_KEYS = ("url", "lrc", "poster")
+
+
+def _size_text(size: int) -> str:
+    mb = int(size) / 1024 ** 2
+    return f"{mb:.0f} MB" if mb >= 1 else f"{int(size)} B"
+
+
+class _Budget:
+    """单次导入的媒体体积预算；超限直接报错，由调用方整张专辑回滚。"""
+
+    def __init__(self, limit: int):
+        self.limit = int(limit)
+        self.used = 0
+
+    def spend(self, amount: int, label: str = "") -> None:
+        self.used += int(amount)
+        if self.used > self.limit:
+            raise ValueError(
+                f"媒体写入超过单次上限 {_size_text(self.limit)}"
+                f"（当前 {_size_text(self.used)}，{label or '未知文件'}）"
+            )
 
 
 def is_remote(value: str) -> bool:
@@ -70,12 +95,19 @@ def _join(base: str, ref: str) -> str:
     return str((Path(base) / ref).resolve())
 
 
-def _read_bytes(url: str) -> bytes:
+def _read_bytes(url: str, limit: int = MAX_JSON) -> bytes:
     if not is_remote(url):
-        return Path(url).read_bytes()
+        p = Path(url)
+        size = p.stat().st_size
+        if size > limit:
+            raise ValueError(f"文件超过 {_size_text(limit)}：{p.name}")
+        return p.read_bytes()
     req = Request(url, headers={"User-Agent": USER_AGENT})
     with urlopen(req, timeout=TIMEOUT) as r:
-        return r.read()
+        data = r.read(limit + 1)
+    if len(data) > limit:
+        raise ValueError(f"文件超过 {_size_text(limit)}：{url}")
+    return data
 
 
 def _read_json(source: str | Path) -> tuple[dict, str]:
@@ -102,9 +134,13 @@ def _guess_ext(url: str, kind: str = "audio", content_type: str = "") -> str:
     return ".mp4" if kind == "video" else ".mp3"
 
 
-def _download(url: str, dest: Path, *, kind: str = "audio") -> Path:
+def _download(url: str, dest: Path, *, kind: str = "audio",
+              budget: _Budget | None = None) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
     if not is_remote(url):
+        size = Path(url).stat().st_size
+        if budget is not None:
+            budget.spend(size, Path(url).name)
         shutil.copy2(Path(url), dest)
         return dest
     req = Request(url, headers={"User-Agent": USER_AGENT})
@@ -117,6 +153,8 @@ def _download(url: str, dest: Path, *, kind: str = "audio") -> Path:
             total += len(chunk)
             if total > MAX_MEDIA:
                 raise ValueError(f"媒体超过 1 GB：{url}")
+            if budget is not None:
+                budget.spend(len(chunk), url)
             fh.write(chunk)
     return dest
 
@@ -149,8 +187,16 @@ def _stage(
     download_media: bool,
     download_subtitles: bool,
     warnings: list[str],
+    budget: _Budget | None = None,
 ) -> dict:
-    """把课程包里的相对资源落到 stage，content 直接内联，lrc 落盘。"""
+    """把课程包里的相对资源落到 stage，content 直接内联，lrc 落盘。
+
+    媒体策略（显式）：
+      - 本地文件必须复制进 stage，交付时才是“本地课程包”；
+      - 远程媒体默认不下载，保留绝对外链，标记为 external；
+      - download_media=True 才下载远程媒体，任何一条失败都抛错，由调用方回滚整张专辑，
+        不允许产出“一半本地一半外链”却不自知的结果。
+    """
     data = copy.deepcopy(course)
     media = stage / "media"
     subs = stage / "subs"
@@ -174,18 +220,19 @@ def _stage(
             url = str(track.get("url") or "")
             if url:
                 resolved = _join(base, url)
-                if not is_remote(resolved) or download_media:
+                if is_remote(resolved) and not download_media:
+                    # 外链媒体：不下载、不代理，原样交给客户端。
+                    track["url"] = resolved
+                else:
                     try:
                         suffix = _guess_ext(resolved, kind)
                         name = f"{uid}.{variant}.{uuid.uuid4().hex[:6]}{suffix}"
-                        dst = _download(resolved, media / name, kind=kind)
+                        dst = _download(resolved, media / name, kind=kind,
+                                        budget=budget)
                         track["url"] = f"media/{dst.name}"
                     except Exception as exc:
-                        warnings.append(f"{uid}/{variant} 音频未落盘：{_reason(exc)}")
-                        track["url"] = resolved
-                else:
-                    # 外链保留绝对 URL，由 Hub 的 course.json 交给客户端。
-                    track["url"] = resolved
+                        raise ValueError(
+                            f"{uid}/{variant} 音频未落盘：{_reason(exc)}") from exc
 
             packs = track.get("subtitles") or []
             if track.get("lrc"):
@@ -196,8 +243,8 @@ def _stage(
                 if not lrc_url:
                     continue
                 resolved_lrc = _join(base, lrc_url)
-                # 本地清单里的绝对外链不主动下载，避免离线导入时逐个超时；
-                # 远程清单说明网络可用，默认把字幕落盘。
+                # 本地 LRC 一律复制；远程 LRC 只在清单本身是远程且允许下载时抓取。
+                # 本地清单保持离线语义，不因为一条外链字幕逐张超时。
                 fetch_lrc = ((not is_remote(resolved_lrc)) or
                              (is_remote(base) and download_subtitles))
                 if fetch_lrc:
@@ -220,17 +267,17 @@ def _stage(
         video = raw.get("video") or {}
         if isinstance(video, dict) and video.get("url") and not video.get("provider"):
             resolved = _join(base, str(video["url"]))
-            if not is_remote(resolved) or download_media:
+            if is_remote(resolved) and not download_media:
+                video["url"] = resolved
+            else:
                 try:
                     suffix = _guess_ext(resolved, "video")
                     name = f"{uid}.video.{uuid.uuid4().hex[:6]}{suffix}"
-                    dst = _download(resolved, media / name, kind="video")
+                    dst = _download(resolved, media / name, kind="video",
+                                    budget=budget)
                     video["url"] = f"media/{dst.name}"
                 except Exception as exc:
-                    warnings.append(f"{uid} 视频未落盘：{_reason(exc)}")
-                    video["url"] = resolved
-            else:
-                video["url"] = resolved
+                    raise ValueError(f"{uid} 视频未落盘：{_reason(exc)}") from exc
             if video.get("url"):
                 raw["video"] = video
 
@@ -263,8 +310,16 @@ def import_source(
     album_ids: list[str] | None = None,
     download_media: bool = False,
     download_subtitles: bool = True,
+    max_albums: int = MAX_ALBUMS,
+    max_units: int = MAX_UNITS,
+    max_media_bytes: int = MAX_MEDIA_TOTAL,
 ) -> dict:
-    """导入一个 langstu 清单（index.json）或单个课程包。"""
+    """导入一个 langstu 清单（index.json）或单个课程包。
+
+    结果恒带 status/ok/summary：imported（全部成功）、partial（有成功也有失败）、
+    failed（全部失败）、skipped（全是已导入或超上限）、empty（清单里没有可导入项）。
+    单张专辑失败时既不会留下半成品系列，也不会把外链媒体误当成“本地课程包”。
+    """
     if not is_remote(str(source)):
         p = Path(source)
         if p.is_dir():
@@ -302,10 +357,6 @@ def import_source(
             "inline": manifest,
         })
 
-    if album_ids:
-        wanted = {str(x) for x in album_ids}
-        items = [x for x in items if x["id"] in wanted]
-
     imported: list[dict] = []
     skipped: list[dict] = []
     errors: list[dict] = []
@@ -313,14 +364,38 @@ def import_source(
     license_text = str(manifest.get("license") or "")
     manifest_dir = _base(manifest_base)
 
+    if album_ids:
+        wanted = {str(x) for x in album_ids}
+        known = {x["id"] for x in items}
+        missing = wanted - known
+        if missing:
+            warnings.append("清单里没有这些专辑：" + "、".join(sorted(missing)))
+        items = [x for x in items if x["id"] in wanted]
+
+    # 范围上限：超出的专辑不静默导入，而是明确登记为 skipped。
+    truncated = len(items) > max(0, int(max_albums))
+    if truncated:
+        for extra in items[max(0, int(max_albums)):]:
+            skipped.append({
+                "id": extra["id"],
+                "title": extra["title"],
+                "status": "skipped",
+                "reason": f"超过单次导入上限 {max_albums} 个专辑，请分批或用 albums 指定",
+            })
+        items = items[:max(0, int(max_albums))]
+
+    budget = _Budget(max_media_bytes)
     for item in items:
         album_id = item["id"]
         album_url = _join(manifest_dir, item["url"]) if item["url"] else manifest_base
         marker = _source_marker(album_id, album_url)
         old = _already_imported(cfg, marker)
         if old is not None:
-            skipped.append({"id": old.get("id"), "title": old.get("title"), "reason": "已导入"})
+            skipped.append({"id": old.get("id"), "title": old.get("title"),
+                            "status": "skipped", "reason": "已导入"})
             continue
+        album_warnings: list[str] = []
+        stage: Path | None = None
         try:
             if item["inline"] is not None:
                 course = copy.deepcopy(item["inline"])
@@ -330,6 +405,11 @@ def import_source(
                 course, album_url = _read_json(album_url)
             if not isinstance(course, dict) or not course.get("title"):
                 raise ValueError("不是合法的 langstu 课程包（缺 title）")
+            units = course.get("units") or []
+            if not isinstance(units, list) or len(units) > max(0, int(max_units)):
+                raise ValueError(
+                    f"课程包单元数 {len(units) if isinstance(units, list) else '?'} "
+                    f"超过单次上限 {max_units}")
 
             course.setdefault("source", {})
             if not isinstance(course["source"], dict):
@@ -339,28 +419,73 @@ def import_source(
                 course["source"].setdefault("license", license_text)
 
             stage = Path(tempfile.mkdtemp(prefix="langstu-", dir=str(cfg.inbox)))
-            try:
-                prepared = _stage(
-                    course, _base(album_url), stage,
-                    download_media=download_media,
-                    download_subtitles=download_subtitles,
-                    warnings=warnings,
-                )
-                series = store.import_package(cfg, stage, prepared)
-                imported.append({"id": series["id"], "title": series.get("title"),
-                                 "units": len(series.get("units") or [])})
-            finally:
-                shutil.rmtree(stage, ignore_errors=True)
+            prepared = _stage(
+                course, _base(album_url), stage,
+                download_media=download_media,
+                download_subtitles=download_subtitles,
+                warnings=album_warnings,
+                budget=budget,
+            )
+            series = store.import_package(cfg, stage, prepared)
+            warnings.extend(album_warnings)
+            imported.append({
+                "id": series["id"],
+                "title": series.get("title"),
+                "units": len(series.get("units") or []),
+                "delivery": series.get("delivery") or "none",
+                "status": "imported",
+                "warnings": album_warnings,
+            })
         except Exception as exc:
+            warnings.extend(album_warnings)
             errors.append({"id": album_id, "title": item["title"],
-                           "error": _reason(exc)})
+                           "status": "failed", "error": _reason(exc),
+                           "warnings": album_warnings})
+        finally:
+            if stage is not None:
+                shutil.rmtree(stage, ignore_errors=True)
+
+    if imported and not errors and not truncated:
+        status = "imported"
+    elif imported:
+        status = "partial"
+    elif errors:
+        status = "failed"
+    elif skipped:
+        status = "skipped"
+    else:
+        status = "empty"
+
+    delivery_counts: dict[str, int] = {}
+    for row in imported:
+        key = row.get("delivery") or "none"
+        delivery_counts[key] = delivery_counts.get(key, 0) + 1
 
     return {
         "source": str(source),
+        "status": status,
+        "ok": status in ("imported", "skipped"),
         "imported": imported,
         "skipped": skipped,
         "errors": errors,
         "warnings": warnings,
+        "truncated": truncated,
+        "policy": {
+            "downloadMedia": bool(download_media),
+            "downloadSubtitles": bool(download_subtitles),
+        },
+        "limits": {
+            "maxAlbums": max_albums,
+            "maxUnits": max_units,
+            "maxMediaBytes": max_media_bytes,
+        },
+        "summary": {
+            "imported": len(imported),
+            "skipped": len(skipped),
+            "failed": len(errors),
+            "delivery": delivery_counts,
+            "mediaBytes": budget.used,
+        },
     }
 
 

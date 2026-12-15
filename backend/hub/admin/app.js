@@ -53,6 +53,13 @@
     k = k || 'audio';
     return '<span class="badge ' + k + '">' + kindLabel(k) + '</span>';
   }
+  /* 只有「不能离线」的课程才需要额外提示；本机课程由媒体类型标签就够。 */
+  function deliveryBadge(d) {
+    if (d === 'external') return '<span class="badge warn" title="媒体不在本机，离线不可播放">外链</span>';
+    if (d === 'mixed') return '<span class="badge warn" title="部分媒体在外链，离线只能播放已缓存部分">本地+外链</span>';
+    if (d === 'none') return '<span class="badge">无媒体</span>';
+    return '';
+  }
   function contentBadges(u) {
     var st = u && u.contentStatus;
     if (!st) return '<span class="muted">—</span>';
@@ -651,8 +658,8 @@
       return '<article class="card">' +
         '<div class="card-cover">' + (cover ? '<img src="' + esc(cover) + '" alt="">' : esc((s.title || '?').slice(0, 1))) + '</div>' +
         '<h3><button class="btn link" data-open="' + esc(s.id) + '">' + esc(s.title) + '</button></h3>' +
-        '<div class="sub">' + esc(s.subtitle || '未填写副标题') + '</div>' +
-        '<div class="card-meta">' + badge(s.mediaKind) +
+        (s.subtitle ? '<div class="sub">' + esc(s.subtitle) + '</div>' : '') +
+        '<div class="card-meta">' + badge(s.mediaKind) + deliveryBadge(s.delivery) +
         '<span class="badge">' + (s.units || 0) + ' 单元</span>' +
         '<span class="badge">' + (s.sentenceCount || 0) + ' 句</span></div>' +
         '<div class="card-foot"><span>' + fmtDur(s.duration) + ' · ' + fmtSize(s.size) + '</span>' +
@@ -711,8 +718,8 @@
     $('#view').innerHTML =
       '<div class="crumbs"><a href="#/">资源库</a><span>/</span><span>' + esc(s.title) + '</span></div>' +
       '<section class="series-head"><div><h1>' + esc(s.title) + ' <button class="btn sm ghost" data-act="edit-series">改名</button></h1>' +
-      '<div class="sub">' + esc(s.subtitle || '未填写副标题') + '</div>' +
-      '<div class="card-meta mt">' + badge(s.mediaKind) +
+      (s.subtitle ? '<div class="sub">' + esc(s.subtitle) + '</div>' : '') +
+      '<div class="card-meta mt">' + badge(s.mediaKind) + deliveryBadge(s.delivery) +
       '<span class="badge">' + (s.units || []).length + ' 单元</span>' +
       '<span class="badge">' + (s.units || []).reduce(function (a, u) { return a + (u.sentenceCount || 0); }, 0) + ' 句</span>' +
       '<span class="badge">' + (s.units || []).filter(function (u) { return u.hasContent; }).length +

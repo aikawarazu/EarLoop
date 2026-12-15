@@ -150,6 +150,7 @@ test('clearing all data closes and deletes the database', async () => {
 test('v2 audio subtitle packs preserve identity and segmentation metadata', () => {
   const storage = createStorage();
   const pkg = storage.core.normalizePackage({
+    delivery: 'external',
     units: [{
       id: 'u1',
       audio: [{
@@ -167,6 +168,7 @@ test('v2 audio subtitle packs preserve identity and segmentation metadata', () =
   }, 'http://localhost/course/');
 
   const track = pkg.units[0].subtitleDefs[0];
+  assert.equal(pkg.delivery, 'external');
   assert.equal(track.id, 'main');
   assert.equal(track.version, 3);
   assert.equal(track.sha256, 'abc123');

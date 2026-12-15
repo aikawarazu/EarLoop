@@ -42,19 +42,10 @@ object AppGraph {
             lan = LanClient()
             lanDiscovery = LanDiscovery()
 
-            val builtIn = try {
-                CourseParser.parse(
-                    app.assets.open("data_courses_nce1.json")
-                        .bufferedReader(Charsets.UTF_8).use { it.readText() }
-                )
-            } catch (e: Exception) {
-                CourseParser.empty()
-            }
-            CourseHolder.setBuiltIn(builtIn)
-
             val settings = store.state.value.settings
+            // 不内置任何教材：只从用户导入的课程注册表恢复上次课程
             val initial = registry.get(settings.activeCourseId)
-                ?: if (settings.hiddenBuiltIn) CourseParser.empty() else builtIn
+                ?: CourseParser.empty()
             CourseHolder.use(initial)
             RemoteLog.log(
                 "AppGraph",

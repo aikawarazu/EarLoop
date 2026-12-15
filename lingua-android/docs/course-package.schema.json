@@ -16,7 +16,7 @@
       "type": "string",
       "minLength": 1,
       "pattern": "^[A-Za-z0-9._-]+$",
-      "description": "课程唯一标识，同时是本地存储目录名。格式上允许 nce1，但 Lingua 内置了该 id，导入时会被拒绝"
+      "description": "课程唯一标识，同时是本地存储目录名。nce1 为历史内置课程 id（内置教材已移除）"
     },
     "title": { "type": "string" },
     "subtitle": { "type": "string" },
@@ -26,6 +26,14 @@
       "additionalProperties": true,
       "properties": {
         "license": { "type": "string" },
+        "licenseId": {
+          "type": "string",
+          "description": "随 APK 打包时必填：只能取 app/asset-license-whitelist.json 中的 allowedLicenseIds"
+        },
+        "authorization": {
+          "type": "string",
+          "description": "licenseId=AUTHORIZED 时必填：授权方、范围与凭证编号"
+        },
         "audio": { "type": "string" },
         "text": { "type": "string" },
         "video": { "type": "string" },

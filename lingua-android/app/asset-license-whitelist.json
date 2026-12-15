@@ -1,0 +1,17 @@
+{
+  "schemaVersion": 1,
+  "note": "只约束随 APK 打包的课程包（app/src/main/assets 下含 units 数组的 JSON）。用户自行导入的课程包不受此表限制。课程包必须在 source.licenseId 声明下列值之一；AUTHORIZED 还必须用 source.authorization 写明授权方、范围与凭证编号。",
+  "allowedLicenseIds": {
+    "PUBLIC-DOMAIN": "已进入公共领域的作品",
+    "CC0-1.0": "CC0 1.0 公共领域贡献",
+    "PDM-1.0": "Public Domain Mark 1.0",
+    "CC-BY-3.0": "CC BY 3.0，需保留署名",
+    "CC-BY-4.0": "CC BY 4.0，需保留署名",
+    "CC-BY-SA-4.0": "CC BY-SA 4.0，需保留署名并以相同方式共享",
+    "AUTHORIZED": "已取得权利人书面授权，必须同时提供 source.authorization"
+  },
+  "deniedCourseIds": [
+    "nce1",
+    "cbe"
+  ]
+}
