@@ -299,6 +299,8 @@ def pwa_library(cfg) -> dict:
         "revision": s.get("rev") or "",
         "updatedAt": s.get("updatedAt") or "",
         "license": s.get("license") or "",
+        "origin": s.get("origin") or "library",
+        "sourceText": s.get("sourceText") or "",
     } for s in snap["series"]]
     return {
         "schemaVersion": 1,

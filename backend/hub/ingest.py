@@ -691,12 +691,20 @@ def submit(server, payload: dict | None) -> dict:
     pre_warnings: list[str] = []
     if conf.get("transcribe") and not has_sidecar and not caps["asr"]["ready"]:
         pre_warnings.append(str(caps["asr"]["hint"]))
+    # 重复导入不再静默生成 demo-2：先告诉用户会另存，原课程不受影响
+    guess_title = str(conf.get("title") or display)
+    existing_sid = store.find_series_by_title(cfg, guess_title)
+    if existing_sid:
+        pre_warnings.append(
+            f"已存在同名课程「{guess_title}」（{existing_sid}）；"
+            "本次会另存为新课程，不会覆盖原来的课程。")
 
     def run(progress, cancel, on_unit):
         work = cfg.work / "ingest" / uuid.uuid4().hex
         work.mkdir(parents=True, exist_ok=True)
         warnings: list[str] = list(pre_warnings)
         title = state["title"]
+        duplicate_of = ""
         last_emit = {"download": -1, "asr": -1}
 
         def mark(step: str, detail: str, inner: float = 0.0):
@@ -784,6 +792,14 @@ def submit(server, payload: dict | None) -> dict:
                 raise RuntimeError("已取消")
             series, more = import_staged(cfg, stage, course)
             warnings.extend(more)
+            # 同名课程已存在时会另存为 <id>-2：明确写进结果，不再静默
+            same_sid = store.find_series_by_title(
+                cfg, series.get("title") or title, exclude=series.get("id") or "")
+            duplicate_of = same_sid
+            if same_sid:
+                warnings.append(
+                    f"已存在同名课程「{series.get('title') or title}」，"
+                    f"本次保存为新课程「{series.get('id')}」，原课程 {same_sid} 未改动。")
             mark("package", "已入库", 1.0)
             progress(len(STEPS), len(STEPS), title, "完成", percent=100)
 
@@ -808,6 +824,7 @@ def submit(server, payload: dict | None) -> dict:
                            f"（{delivery_text}）",
                 "origin": source.get("origin") or "",
                 "transcribed": used_asr,
+                "duplicateOf": duplicate_of,
                 "warnings": warning_list,
                 "capabilities": {
                     "downloader": caps["downloader"].get("name") or "",

@@ -1012,11 +1012,20 @@ class PlaybackService : MediaSessionService() {
         advanceToNextValid(idx)
     }
 
+    /** 当前的毫秒位置；播放器还没起来时为 null（表示「位置未知」，不覆盖已有进度）。 */
+    private fun playerPositionMs(): Long? =
+        player?.currentPosition?.takeIf { it >= 0L }
+
     /** 进度写入按 scope 分流：播单播放绝不污染 learn。 */
-    private fun writeProgress(unitId: String, seg: Int, courseId: String) {
+    private fun writeProgress(
+        unitId: String,
+        seg: Int,
+        courseId: String,
+        posMs: Long? = playerPositionMs()
+    ) {
         if (unitId.isBlank()) return
         if (playScope == "learn") {
-            store.setLast(unitId, seg, courseId)
+            store.setLast(unitId, seg, courseId, posMs)
         } else {
             store.setPlaylistProgress(playScope, courseId, unitId, seg)
         }
@@ -1583,8 +1592,8 @@ class PlaybackService : MediaSessionService() {
         val cid = playingCourseId.ifBlank { CourseHolder.course.id }
         store.markCompleted(cid, unitId)
         // 播完后把续播锚点归零：否则同一课的下一轮（复习任务 / 重播）会从末句开始，
-        // 表现为播完又从最后一句反复播放。
-        writeProgress(unitId, 0, cid)
+        // 表现为播完又从最后一句反复播放。毫秒位置显式报 0，让另一端的秒级续播也归零。
+        writeProgress(unitId, 0, cid, posMs = 0L)
         // 计划任务播完整课即记为一次复习
         val item = queue.getOrNull(queuePos) ?: return
         val stage = item.planStage ?: return

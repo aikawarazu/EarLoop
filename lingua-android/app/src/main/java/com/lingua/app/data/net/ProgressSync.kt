@@ -72,8 +72,16 @@ object ProgressSync {
 
     // ---------------------------------------------------------------- 上传
 
-    fun buildDoc(ctx: Context, st: StoreState): JSONObject {
-        val did = deviceId(ctx)
+    fun buildDoc(ctx: Context, st: StoreState): JSONObject = buildDoc(st, deviceId(ctx))
+
+    /**
+     * 纯函数版本（不做 IO），单测直接调用。
+     *
+     * 位置协议：单元与 last 都带 `posMs` + `posAt`。`posMs < 0` 表示本机不知道
+     * 毫秒位置（旧版状态文件升级上来），这时**不写**这个字段 —— 服务端把「缺字段」
+     * 与「位置为 0」分开处理，缺字段不会把另一端记下的秒级位置抹掉。
+     */
+    internal fun buildDoc(st: StoreState, did: String): JSONObject {
         val o = JSONObject()
 
         // 每日时长：只写本机这一片
@@ -100,19 +108,19 @@ object ProgressSync {
             val u = units.optJSONObject(key) ?: JSONObject()
             u.put("seg", st.lastSeg)
             u.put("posAt", st.lastAt)
+            if (st.lastPosMs >= 0L) u.put("posMs", st.lastPosMs)
             units.put(key, u)
         }
         o.put("units", units)
 
         if (lastUnit.isNotBlank()) {
-            o.put(
-                "last",
-                JSONObject()
-                    .put("courseId", lastCourse)
-                    .put("unitId", lastUnit)
-                    .put("seg", st.lastSeg)
-                    .put("at", st.lastAt)
-            )
+            val last = JSONObject()
+                .put("courseId", lastCourse)
+                .put("unitId", lastUnit)
+                .put("seg", st.lastSeg)
+                .put("at", st.lastAt)
+            if (st.lastPosMs >= 0L) last.put("posMs", st.lastPosMs)
+            o.put("last", last)
         }
 
         o.put("favorites", favoritesJson(st))
@@ -294,15 +302,17 @@ object ProgressSync {
         var lastUnit = st.lastUnitId
         var lastSeg = st.lastSeg
         var lastAt = st.lastAt
-        doc.optJSONObject("last")?.let { l ->
-            val at = l.optLong("at", 0L)
-            val unit = l.optString("unitId")
-            if (at > lastAt && unit.isNotBlank()) {
-                lastCourse = l.optString("courseId").ifBlank { lastCourse }
-                lastUnit = unit
-                lastSeg = l.optInt("seg", 0)
-                lastAt = at
-            }
+        var lastPosMs = st.lastPosMs
+        // 续播锚点取「units 与 last 中 posAt 最新的一条」：网页只把位置写在 units 里，
+        // 旧版本这里只看 last，导致网页听完的课在手机上仍从旧位置开始。
+        val remotePos = newestPosition(doc)
+        if (remotePos != null && remotePos.at > lastAt && remotePos.unitId.isNotBlank()) {
+            lastCourse = remotePos.courseId.ifBlank { lastCourse.orEmpty() }
+            lastUnit = remotePos.unitId
+            lastSeg = remotePos.seg
+            lastAt = remotePos.at
+            // 远端没带 posMs 时记为未知，别拿 0 去覆盖服务端已有位置
+            lastPosMs = remotePos.posMs ?: -1L
         }
 
         val favorites = mutableListOf<Ref>()
@@ -361,6 +371,7 @@ object ProgressSync {
             lastUnitId = lastUnit,
             lastSeg = lastSeg,
             lastAt = lastAt,
+            lastPosMs = lastPosMs,
             completed = completed,
             completedAt = completedAt,
             plan = plan,
@@ -520,4 +531,56 @@ object ProgressSync {
             conn.disconnect()
         }
     }
+}
+
+/** 服务端文档里的一条续播位置。posMs 为 null = 载荷没带毫秒位置（旧客户端）。 */
+internal data class DocPosition(
+    val courseId: String,
+    val unitId: String,
+    val seg: Int,
+    val posMs: Long?,
+    val at: Long
+)
+
+/**
+ * 取服务端文档里 posAt 最新的一条位置（units 与 last 一起比）。
+ *
+ * 为什么不能只看 last：网页端的位置主要写在 units 里，last 只是「最近一条」的副本；
+ * 只看 last 会让「网页听到第 6 秒」在手机上永远读不到。posAt <= 0 的条目是
+ * 「只有完成记录、没有位置」的占位，不参与比较，否则会把本机锚点拉回第 0 句。
+ */
+internal fun newestPosition(doc: JSONObject): DocPosition? {
+    var best: DocPosition? = null
+    doc.optJSONObject("units")?.let { units ->
+        units.keys().forEach { key ->
+            val u = units.optJSONObject(key) ?: return@forEach
+            val at = u.optLong("posAt", 0L)
+            if (at <= 0L) return@forEach
+            val parts = key.split('|')
+            if (parts.size < 2 || parts[1].isBlank()) return@forEach
+            if (best == null || at > best!!.at) {
+                best = DocPosition(
+                    courseId = parts[0],
+                    unitId = parts[1],
+                    seg = u.optInt("seg", 0),
+                    posMs = if (u.has("posMs")) u.optLong("posMs", 0L) else null,
+                    at = at
+                )
+            }
+        }
+    }
+    doc.optJSONObject("last")?.let { l ->
+        val at = l.optLong("at", 0L)
+        val unit = l.optString("unitId", "")
+        if (at > 0L && unit.isNotBlank() && (best == null || at > best!!.at)) {
+            best = DocPosition(
+                courseId = l.optString("courseId", ""),
+                unitId = unit,
+                seg = l.optInt("seg", 0),
+                posMs = if (l.has("posMs")) l.optLong("posMs", 0L) else null,
+                at = at
+            )
+        }
+    }
+    return best
 }

@@ -12,7 +12,7 @@
       "days":     {"2026-11-19": {"<deviceId>": 1234}},      # 秒，按设备分片
       "units":    {"cid|uid": {"seg": 0, "posMs": 0, "posAt": 0,
                                "doneAt": 0, "seconds": {"<deviceId>": 120}}},
-      "last":     {"courseId": "", "unitId": "", "seg": 0, "at": 0},
+      "last":     {"courseId": "", "unitId": "", "seg": 0, "posMs": 0, "at": 0},
       "favorites": {"cid|uid|seg": {"at": 0, "deletedAt": 0, ...}},
       "playlists": {"<id>": {"at": 0, "deletedAt": 0, "name": "...",
                              "refs": {"cid|uid|seg": {"at": 0, "deletedAt": 0, ...}}}},
@@ -28,7 +28,9 @@
 合并原则（对应「两端都有进度、资源删了统计不能丢」）：
   * 时长按「设备分片」存，同一设备重复上报取最大值（幂等），聚合时求和；
   * 完成记录取并集、完成时间取更早的，永不因为另一端没学过就抹掉；
-  * 播放位置按 posAt 最新者胜；
+  * 播放位置按 posAt 最新者胜；posMs（毫秒位置）与 seg 一起作为一组值搬运，
+    但「没带 posMs 的旧载荷」只更新 seg / posAt，不把已存的 posMs 抹成 0
+    （Android v0.2.0 及更早只发 seg + posAt，直接取 posMs 会让网页的秒级续播归零）；
   * 收藏 / 播单 / 条目删除用墓碑（deletedAt），按 at 最新者胜；
   * 计划参数（含 units / removed）整组按 at 最新者胜，但 done 永远并集，
     skipped 逐条按 at 胜（跳过与撤销都要能传播），删除课程不会丢历史。
@@ -96,7 +98,7 @@ def empty() -> dict:
         "devices": {},
         "days": {},
         "units": {},
-        "last": {"courseId": "", "unitId": "", "seg": 0, "at": 0},
+        "last": {"courseId": "", "unitId": "", "seg": 0, "posMs": 0, "at": 0},
         "favorites": {},
         "playlists": {},
         "plan": None,
@@ -153,6 +155,7 @@ def _doc(raw) -> dict:
         "courseId": str(last.get("courseId") or ""),
         "unitId": str(last.get("unitId") or ""),
         "seg": _int(last.get("seg")),
+        "posMs": _int(last.get("posMs")),
         "at": _int(last.get("at")),
     }
 
@@ -220,11 +223,27 @@ def _item(v) -> dict:
     }
 
 
+def _has_position(v) -> bool:
+    """载荷里是否真的带了位置字段（posMs，或旧别名 pos）。
+
+    「没带 posMs」不等于「位置是 0」：Android v0.2.0 及更早只发 seg + posAt，
+    把缺失当 0 会把另一端记下的秒级位置抹掉。只有显式写了 posMs / pos 才算一次
+    位置上报，缺省时保留服务端已有的位置。
+    """
+    if not isinstance(v, dict):
+        return False
+    return v.get("posMs") is not None or v.get("pos") is not None
+
+
 def merge(base: dict, incoming: dict, device: dict | None = None) -> dict:
     """把 incoming 合并进 base，返回新文档。incoming 与 base 同形状。"""
     out = copy.deepcopy(_doc(base))
     inc = _doc(incoming)
     now = _now_ms()
+    # _doc 会把缺失的 posMs 补成 0，这里留一份原始载荷，用于区分「没带位置」与「位置为 0」
+    raw = _dict(incoming)
+    raw_units = _dict(raw.get("units"))
+    raw_last = _dict(raw.get("last"))
 
     # 设备清单：保留最后一次同步时间与人类可读名字
     devices = out.setdefault("devices", {})
@@ -260,7 +279,10 @@ def merge(base: dict, incoming: dict, device: dict | None = None) -> dict:
                    "done": False, "doneAt": 0, "seconds": {}}
         pos_at = _int(u.get("posAt"))
         if pos_at >= _int(cur.get("posAt")):
-            cur["posMs"] = _int(u.get("posMs"))
+            # 位置值只在载荷显式带了 posMs 时覆盖：缺 posMs 的旧客户端只推进 seg/posAt，
+            # 不能把另一端已经记下的毫秒位置清零（否则网页秒级续播双向失效）。
+            if _has_position(raw_units.get(key)):
+                cur["posMs"] = _int(u.get("posMs"))
             cur["seg"] = _int(u.get("seg"))
             cur["posAt"] = pos_at
         done = _int(u.get("doneAt"))
@@ -277,13 +299,25 @@ def merge(base: dict, incoming: dict, device: dict | None = None) -> dict:
         cur["seconds"] = seconds
         units[key] = cur
 
-    # 上次播放位置
+    # 上次播放位置（posMs 是「这一课停在第几毫秒」，与服务端 last 一起用于秒级续播）
     inc_last = _dict(inc.get("last"))
-    if _int(inc_last.get("at")) >= _int(_dict(out.get("last")).get("at")):
+    cur_last = _dict(out.get("last"))
+    if _int(inc_last.get("at")) >= _int(cur_last.get("at")):
+        prev_ms = _int(cur_last.get("posMs"))
+        same_unit = (
+            str(inc_last.get("courseId") or "") == str(cur_last.get("courseId") or "")
+            and str(inc_last.get("unitId") or "") == str(cur_last.get("unitId") or "")
+        )
+        if _has_position(raw_last):
+            pos_ms = _int(inc_last.get("posMs"))
+        else:
+            # 旧载荷没带位置：只有还是同一课时才沿用已存的毫秒位置，换课必须清零。
+            pos_ms = prev_ms if same_unit else 0
         out["last"] = {
             "courseId": str(inc_last.get("courseId") or ""),
             "unitId": str(inc_last.get("unitId") or ""),
             "seg": _int(inc_last.get("seg")),
+            "posMs": pos_ms,
             "at": _int(inc_last.get("at")),
         }
 

@@ -197,6 +197,12 @@ data class StoreState(
     val lastSeg: Int = 0,
     /** 上次播放 / 切句的时间；跨端同步时用它判断「谁更新」。 */
     val lastAt: Long = 0L,
+    /**
+     * 上次播放位置的毫秒数，与 [lastCourseId] / [lastUnitId] 同属一条锚点。
+     * -1 = 未知（旧版状态文件没有这个字段）：同步时不上报 posMs，避免把另一端的
+     * 秒级位置抹成 0；0 是「从头开始」，代表一次真实的位置上报。
+     */
+    val lastPosMs: Long = -1L,
     val completed: Set<String> = emptySet(),     // "课程 id|单元 id"
     /** 完成时间戳。完成记录本身取并集，时间只用于展示与同步参考。 */
     val completedAt: Map<String, Long> = emptyMap(),
@@ -532,6 +538,7 @@ class Store(ctx: Context) {
             lastCourseId = if (o.isNull("lastCourseId")) null else o.optString("lastCourseId"),
             lastSeg = o.optInt("lastSeg", 0),
             lastAt = o.optLong("lastAt", 0L),
+            lastPosMs = if (o.has("lastPosMs")) o.optLong("lastPosMs", -1L) else -1L,
             completed = done,
             completedAt = completedAt,
             marks = marks,
@@ -664,6 +671,7 @@ class Store(ctx: Context) {
         o.put("lastCourseId", lastCourseId ?: JSONObject.NULL)
         o.put("lastSeg", lastSeg)
         o.put("lastAt", lastAt)
+        o.put("lastPosMs", lastPosMs)
         o.put("completed", JSONArray().also { a -> completed.forEach { a.put(it) } })
         o.put("completedAt", JSONObject().also { d -> completedAt.forEach { (k, v) -> d.put(k, v) } })
         o.put("marks", JSONObject().also { d -> marks.forEach { (k, v) -> d.put(k, v) } })
@@ -840,12 +848,22 @@ class Store(ctx: Context) {
         it.copy(daily = it.daily + (key to (it.daily[key] ?: 0L) + seconds))
     }
 
-    fun setLast(unitId: String, seg: Int, courseId: String? = null) = mutate {
+    /**
+     * 记录续播锚点。[posMs] 为 null 表示调用方不知道毫秒位置（例如只调了切句），
+     * 这时保留上一次已知的值；显式传 0 表示「从头开始」，会作为一次真实位置上报。
+     */
+    fun setLast(unitId: String, seg: Int, courseId: String? = null, posMs: Long? = null) = mutate {
+        val sameUnit = it.lastUnitId == unitId && it.lastCourseId == (courseId ?: playingCourseId())
         it.copy(
             lastUnitId = unitId,
             lastSeg = seg,
             lastCourseId = courseId ?: playingCourseId(),
-            lastAt = System.currentTimeMillis()
+            lastAt = System.currentTimeMillis(),
+            lastPosMs = when {
+                posMs != null -> posMs.coerceAtLeast(0L)
+                sameUnit -> it.lastPosMs
+                else -> -1L
+            }
         )
     }
 

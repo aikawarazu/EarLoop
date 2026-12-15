@@ -150,6 +150,9 @@ button, input, textarea, select { font: inherit; color: inherit; }
 .badge.running { color: #8fd3ff; border-color: #21445e; background: #0f2233; }
 .badge.queued, .badge.cancelled { color: #a9bad6; border-color: #2b3850; background: #1b2434; }
 .badge.interrupted, .badge.cancelling { color: #ffcf8a; border-color: #5a4520; background: #2a2113; }
+/* 来源标记：绿=本机添加，灰=导入/资源站 */
+.badge.src-ingest { color: #8fe3bd; border-color: #214b3c; background: #0e2a22; }
+.badge.src-library { color: #a9bad6; border-color: #2b3850; background: #1b2434; }
 .status-dot { width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: 0 0 auto; }
 .spinner.sm { width: 11px; height: 11px; border-width: 2px; }
 

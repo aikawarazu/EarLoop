@@ -27,6 +27,9 @@
   --chip-grammar: #8270c9; --chip-grammar-bg: #ece8fa; --chip-grammar-fg: #493585;
   --r: 18px;
   --r-sm: 10px;
+  /* 进度轨道 / 上传框：与卡片对比 ≥3:1（旧值 #0c1117 在浅色主题里是深底深字，约 1.4:1） */
+  --track: #8f7a5f;
+  --track-soft: #e2d3bd;
   --sh: 0 8px 28px rgba(92, 64, 32, .09);
   --sh-sm: 0 3px 12px rgba(92, 64, 32, .07);
   --mono: 'SF Mono', Menlo, Consolas, monospace;
@@ -62,6 +65,8 @@
   --chip-grammar-fg: #4b3d70;
   --r: 18px;
   --r-sm: 10px;
+  --track: #736b5d;
+  --track-soft: #dcd5c7;
   --sh: 0 8px 28px rgba(60, 50, 30, .09);
   --sh-sm: 0 3px 12px rgba(60, 50, 30, .07);
   --mono: 'SF Mono', Menlo, Consolas, monospace;
