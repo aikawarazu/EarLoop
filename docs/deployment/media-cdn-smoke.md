@@ -1,18 +1,18 @@
 # 媒体经 CDN 公网播放 · 实测证据
 
-> 自动生成于 2026-12-16 20:46:43，由 `python scripts/media-cdn-smoke.py` 执行。
+> 自动生成于 2026-12-16 20:50:51，由 `python scripts/media-cdn-smoke.py` 执行。
 > 链路：`上传脚本 → 假 S3（校验 SigV4）→ 桶目录 → 模拟 CDN`，`Hub（--public）` 把课程包里的媒体地址指向模拟 CDN。
 
-- 结果：**24/24 通过**（全部通过）
+- 结果：**33/33 通过**（全部通过）
 - 示例课程：`cdn-smoke`；CDN 基地址 `http://127.0.0.1:31380/earloop`；对象键前缀 `earloop/`
-- 浏览器：未运行（--no-browser）
+- 浏览器：/opt/google/chrome/chrome
 - 说明：本地模拟，不代表真实 bucket 已上线；真实 bucket 需要凭据后按 `docs/deployment/public-access.md` 的步骤执行。
 
 ## 命令
 
 ```bash
-/usr/bin/python3 backend/run.py --data /tmp/earloop-cdn-9tm1tzdi/data --bind 127.0.0.1 --port 31378 --public --public-base-url http://127.0.0.1:31378 --media-public-base-url http://127.0.0.1:31380/earloop/ --token media-smoke-token-not-a-real-secret --no-mdns --media-ttl 3600 --rate-limit 0
-/usr/bin/python3 scripts/publish-media.py --data /tmp/earloop-cdn-9tm1tzdi/data --course cdn-smoke --media-public-base-url http://127.0.0.1:31380/earloop/ --endpoint http://127.0.0.1:31379 --bucket earloop-media --region us-east-1 --jobs 4 --retries 3
+/usr/bin/python3 backend/run.py --data /tmp/earloop-cdn-4k6bexbt/data --bind 127.0.0.1 --port 31378 --public --public-base-url http://127.0.0.1:31378 --media-public-base-url http://127.0.0.1:31380/earloop/ --token media-smoke-token-not-a-real-secret --no-mdns --media-ttl 3600 --rate-limit 0
+/usr/bin/python3 scripts/publish-media.py --data /tmp/earloop-cdn-4k6bexbt/data --course cdn-smoke --media-public-base-url http://127.0.0.1:31380/earloop/ --endpoint http://127.0.0.1:31379 --bucket earloop-media --region us-east-1 --jobs 4 --retries 3
 ```
 
 | # | 检查项 | 期望 | 实际 | 结论 |
@@ -41,6 +41,15 @@
 | 22 | 过期签名被拒 | 403 | 403 | PASS |
 | 23 | /index.json 收录课程且 course 路径可达 | 200 + 含课程 + course.json 200 | 200 + 含 + 可达 | PASS |
 | 24 | /api/v1/library 返回课程 | 200 + 含课程 | 200 + 含 | PASS |
+| 25 | 页面加载测试页 | probe 返回结果 | ok | PASS |
+| 26 | 视频可解码 | readyState≥2 + 有画面尺寸 | readyState=4 · 320x180 | PASS |
+| 27 | 视频播放推进 | > 0.3s | 0.661419s | PASS |
+| 28 | 视频拖动到 4s | ≈ 4.0s | 4.000806s | PASS |
+| 29 | 音频可解码 | 时长 ≈ 8s | 8s | PASS |
+| 30 | 音频播放推进 | > 0.3s | 0.616646s | PASS |
+| 31 | 音频拖动到 5s | ≈ 5.0s | 5s | PASS |
+| 32 | 跨域 Range fetch 可读 | 206 + 100B + Content-Range（CORS 暴露） | 206 + 100B + bytes 0-99/248601 | PASS |
+| 33 | 播放无媒体错误 | 无 error | 无 | PASS |
 
 ## 这条链路固定下来的约定
 
