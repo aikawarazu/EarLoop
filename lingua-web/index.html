@@ -21,9 +21,7 @@
 </head>
 <body>
 <header class="topbar">
-  <button id="nav-back" class="icon-btn" style="display:none" aria-label="返回">←</button>
-  <button id="btn-home" class="btn sm ghost top-nav" style="display:none" title="返回首页（教材库）">⌂ 首页</button>
-  <button id="btn-brand" class="brand" title="返回首页（教材库）">EarLoop <small>影音精听</small></button>
+  <button id="btn-brand" class="brand" type="button" title="返回首页（教材库）" aria-label="EarLoop 影音精听，返回首页">EarLoop <small>影音精听</small></button>
   <div class="spacer"></div>
   <button id="btn-methods" class="btn sm ghost top-nav">方法</button>
   <button id="btn-hub" class="btn sm ghost top-nav">台账</button>
@@ -72,10 +70,9 @@
   <!-- 学习页 -->
   <section id="view-study" class="view">
     <div class="study-head study-topbar">
-      <button id="btn-study-back" class="study-back" aria-label="返回课程目录">←</button>
+      <button id="btn-brand-study" class="brand" type="button" title="返回首页（教材库）" aria-label="EarLoop 影音精听，返回首页">EarLoop <small>影音精听</small></button>
       <div class="sh-txt"><h2 id="study-title"></h2><p id="study-sub"></p><span id="study-media-meta" class="study-media-meta"></span></div>
       <div class="sh-actions">
-        <button id="btn-study-home" class="btn sm ghost" title="返回首页（教材库）">⌂ 首页</button>
         <button id="btn-switch-course" class="btn sm ghost" title="切换到其他课程">切换课程</button>
         <button id="btn-catalog" class="btn sm ghost" title="本期目录">目录</button>
         <button id="btn-fav-unit" class="btn sm ghost">☆ 收藏</button>

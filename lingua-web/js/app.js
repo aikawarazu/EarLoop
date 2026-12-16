@@ -2519,9 +2519,6 @@
     $$('.view').forEach(function (el) { el.classList.remove('on'); });
     $('#view-' + v).classList.add('on');
     if (window.LStudyUI) window.LStudyUI.setView(v === 'study');
-    $('#nav-back').style.display = v === 'library' ? 'none' : '';
-    var home = $('#btn-home');
-    if (home) home.style.display = v === 'library' ? 'none' : '';
   }
 
   function viewState(v) {
@@ -2724,17 +2721,6 @@
       if (!row) return;
       e.preventDefault(); openUnit(row.dataset.uid);
     };
-    function goBack() {
-      if (viewHistoryDepth > 0) { history.back(); return; }
-      var on = $$('.view.on')[0];
-      var v = on ? on.id.replace('view-', '') : 'library';
-      if (v === 'study') {
-        if (window.LCollections && window.LCollections.isQueueActive()) window.LCollections.stopQueue(true);
-        App.player.pause(); showView('units'); renderUnitList();
-      }
-      else if (v === 'units') showView('library');
-      else showView(lastView && lastView !== v ? lastView : 'library');
-    }
     /* 显式回首页：深链进入的子页 viewHistoryDepth 为 0，返回键语义不可靠。
        这里直接替换历史项，避免按「返回」又被弹回刚离开的子页。 */
     function goHome() {
@@ -2751,11 +2737,9 @@
       try { history.replaceState({ view: 'library', cid: '', uid: '' }, '', '#/library'); }
       catch (e) {}
     }
-    // querySelector 的选择器列表只返回第一个元素：每个入口都要单独绑定
-    var navBack = $('#nav-back'), studyBack = $('#btn-study-back');
-    if (navBack) navBack.onclick = goBack;
-    if (studyBack) studyBack.onclick = goBack;
-    ['#btn-home', '#btn-brand', '#btn-study-home'].forEach(function (sel) {
+    /* 品牌字标是唯一常驻的回首页入口：首页顶栏与学习页顶栏各有一个，行为一致。
+       不再有独立的「返回 / 首页」按钮；浏览器后退键仍由 popstate 恢复视图。 */
+    ['#btn-brand', '#btn-brand-study'].forEach(function (sel) {
       var el = $(sel);
       if (el) el.onclick = goHome;
     });

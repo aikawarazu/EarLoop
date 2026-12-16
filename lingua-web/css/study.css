@@ -335,10 +335,6 @@ body.study-active main { height:100dvh; overflow:hidden; }
 #view-study .sh-txt p { font-size:14px; }
 #view-study .study-media-meta { display:block; margin-top:2px; font-size:12px; color:var(--tx3); }
 #view-study .sh-actions { gap:8px; flex:0 0 auto; flex-wrap:nowrap; overflow:visible; }
-#view-study .study-back {
-  flex:0 0 44px; width:44px; height:44px; border-radius:50%;
-  border:1px solid var(--line); background:var(--panel2); color:var(--tx2); font-size:18px;
-}
 
 /* 播放卡：16:9 视频区 / 当前句，两段同卡 */
 .player-card {

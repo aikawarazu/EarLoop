@@ -387,7 +387,6 @@ body.sub-inside .cue .cue-en { color: var(--tx); text-shadow: none; }
   --a:#b57335; --a2:#9c5208; --a-soft:#faead4; --a-line:#dcb27c;
   font-size:16px;
 }
-#view-study .study-back:hover { background:var(--a-soft); color:var(--a2); border-color:var(--a-line); }
 #view-study .sh-actions .dock-icon { width:42px; height:42px; padding:0; border-radius:50%; font-size:14px; }
 #view-study .player-card { box-shadow:0 16px 44px rgba(120,80,30,.10); }
 #view-study .col-transcript { box-shadow:0 14px 38px rgba(120,80,30,.10); }

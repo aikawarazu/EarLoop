@@ -23,6 +23,7 @@ code{font-family:var(--mono);font-size:.88em;background:#0a0e13;padding:1px 5px;
 .brand{font-weight:700;font-size:16px;letter-spacing:.02em;white-space:nowrap;flex-shrink:0}
 button.brand{background:none;border:0;padding:0;color:var(--tx);cursor:pointer}
 button.brand:hover{color:var(--a2)}
+button.brand:focus-visible{outline:2px solid var(--a);outline-offset:3px;border-radius:8px}
 .brand small{font-weight:400;color:var(--tx3);font-size:12px;margin-left:6px}
 .icon-btn{background:none;border:1px solid var(--line);border-radius:8px;width:32px;height:32px;color:var(--tx2);font-size:15px;line-height:1}
 .icon-btn:hover{background:var(--panel2);color:var(--tx)}

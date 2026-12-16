@@ -13,6 +13,9 @@
   5. 种一个续播位置并刷新，确认 #time-cur / #seek / 当前句三者一致；
   6. 依次切到 VIEWPORTS 里的每一档宽度（默认 390 / 640 / 768 / 844 横屏 / 1024 / 1100 / 1280），检查：
        - 教材库与学习页都没有横向滚动（scrollWidth == clientWidth）；
+       - 首页与学习页可见品牌字标的 getBoundingClientRect().x 相差 ≤1px
+         （截图存 artifacts/logo-anchor/，防止顶栏 flex 又把 logo 推偏）；
+       - 学习页不存在「返回箭头 / 首页」按钮（品牌字标是唯一回首页入口）；
        - 学习页舞台严格 16:9（v0.2.4 起桌面档也是 16:9，不再是「按现状放行」）；
        - 控制区所有控件都在视口内，没有被隐藏或挤出屏幕；
        - 续播落位后时间、进度条、当前句仍然同步；
@@ -512,6 +515,13 @@ class Evidence:
                 print(f"       截图失败：{exc}")
         return ok
 
+    def shot(self, path: Path) -> None:
+        """通过项也留证：logo 锚点这类像素级结论需要看得见的截图。"""
+        try:
+            self.shots.append(self.browser.screenshot(path))
+        except Exception as exc:  # noqa: BLE001
+            print(f"       截图失败：{path} · {exc}")
+
     @property
     def failed(self) -> list[dict]:
         return [row for row in self.rows if not row["ok"]]
@@ -526,7 +536,8 @@ class Evidence:
             print("失败项：")
             for row in self.failed:
                 print(f"  - {row['name']}" + (f" · {row['detail']}" if row["detail"] else ""))
-        print(f"耗时 {elapsed:.1f}s · 失败截图目录 {self.artifacts}")
+        print(f"耗时 {elapsed:.1f}s · 截图 {len(self.shots)} 张 · 目录 {self.artifacts}"
+              "（logo 锚点证据在 logo-anchor/，失败截图在根目录）")
         print("=" * 68)
 
 
@@ -544,6 +555,83 @@ def check_no_hscroll(ev: Evidence, browser: Browser, label: str) -> None:
     ev.add(f"{label} 无横向滚动", ok,
            f"scrollWidth={data['deSW']}/{data['bSW']} clientWidth="
            f"{data['deCW']}/{data['bCW']} 视口={data['inner']}")
+
+
+LOGO_JS = """(() => {
+  const brands = Array.from(document.querySelectorAll('.brand'));
+  const el = brands.find((node) => {
+    const r = node.getBoundingClientRect();
+    return r.width > 0 && r.height > 0;
+  });
+  if (!el) return {missing: true, count: brands.length};
+  const r = el.getBoundingClientRect();
+  const cs = getComputedStyle(el);
+  return {id: el.id, x: r.x, y: r.y, w: r.width, h: r.height,
+          cursor: cs.cursor, label: el.getAttribute('aria-label') || '',
+          title: el.title || ''};
+})()"""
+
+
+def read_logo(browser: Browser) -> dict:
+    return browser.eval(LOGO_JS)
+
+
+def check_logo_anchor(ev: Evidence, browser: Browser, label: str, home_x: float) -> None:
+    """学习页品牌字标的 x 必须与首页一致：顶栏 flex 再塞回按钮就会立刻失败。"""
+    study = read_logo(browser)
+    if study.get("missing"):
+        ev.add(f"{label} 学习页品牌字标存在", False,
+               f"可见的 .brand 数量为 0（共 {study.get('count', 0)} 个）")
+        return
+    dx = abs(float(study["x"]) - float(home_x))
+    ev.add(f"{label} logo x 与首页一致", dx <= 1,
+           f"首页 x={float(home_x):.1f} · 学习页 x={float(study['x']):.1f} · 差 {dx:.1f}px"
+           f" · #{study.get('id')} “{study.get('label')}” cursor={study.get('cursor')}")
+
+
+def check_no_back_home(ev: Evidence, browser: Browser, label: str) -> None:
+    """学习页不允许再出现返回箭头 / 首页按钮：品牌字标是唯一回首页入口。"""
+    data = browser.eval("""(() => {
+      const ids = ['nav-back', 'btn-home', 'btn-study-back', 'btn-study-home'];
+      const present = ids.filter((id) => document.getElementById(id));
+      const topbar = document.querySelector('#view-study .study-topbar');
+      const stray = topbar ? Array.from(topbar.querySelectorAll('button, summary'))
+        .filter((el) => {
+          const cs = getComputedStyle(el);
+          if (cs.display === 'none' || cs.visibility === 'hidden') return false;
+          const text = (el.innerText || '').trim();
+          return text === '←' || text.indexOf('返回') >= 0 || text.indexOf('首页') >= 0;
+        })
+        .map((el) => (el.innerText || el.getAttribute('aria-label') || '')
+          .trim().replace(/\\s+/g, ' ').slice(0, 12)) : [];
+      return {present, stray};
+    })()""")
+    leftovers = list(data["present"]) + list(data["stray"])
+    ev.add(f"{label} 无返回箭头 / 首页按钮", not leftovers,
+           "已移除 #nav-back / #btn-home / #btn-study-back / #btn-study-home"
+           if not leftovers else "残留：" + "；".join(leftovers))
+
+
+def check_brand_home(ev: Evidence, browser: Browser) -> None:
+    """品牌字标真能回首页，而且只 replaceState，不新增历史项（后退键语义不变）。"""
+    try:
+        before = browser.eval("history.length")
+        browser.click("#btn-brand-study")
+        browser.wait("!!document.querySelector('#view-library.on')",
+                     timeout=STEP_TIMEOUT, desc="品牌字标回首页")
+        after = browser.eval("history.length")
+        ev.add("学习页品牌字标可回首页", before == after,
+               f"进入教材库正常 · history.length {before}→{after}"
+               + ("（未新增历史项）" if before == after else "（新增了历史项）"))
+        browser.eval("history.back()")
+        browser.wait("!!document.querySelector('#view-units.on')",
+                     timeout=STEP_TIMEOUT, desc="后退回课程目录")
+        ev.add("品牌回首页后浏览器后退仍回课程目录", True, "只 replaceState，后退命中上一视图")
+        browser.click(".unit-row")
+        browser.wait("!!document.querySelector('#view-study.on')",
+                     timeout=STEP_TIMEOUT, desc="重新进入学习页")
+    except Exception as exc:  # noqa: BLE001
+        ev.add("学习页品牌字标可回首页", False, str(exc))
 
 
 def check_stage(ev: Evidence, browser: Browser, label: str) -> None:
@@ -568,11 +656,10 @@ def check_stage(ev: Evidence, browser: Browser, label: str) -> None:
 
 
 def check_touch(ev: Evidence, browser: Browser, label: str) -> None:
-    """≤960 的触控目标（底栏按钮、返回、顶栏动作）不小于 40px。"""
+    """≤960 的触控目标（底栏按钮、顶栏动作）不小于 40px。"""
     data = browser.eval("""(() => {
       const nodes = [
         ...document.querySelectorAll('#view-study .learn-control-dock .dock-control-btn'),
-        ...document.querySelectorAll('#view-study .study-topbar .study-back'),
         ...document.querySelectorAll('#view-study .study-topbar .btn.sm'),
         ...document.querySelectorAll('#view-study .study-topbar .top-more > summary')
       ];
@@ -1092,6 +1179,10 @@ def run(args) -> int:
         seg_count = browser.eval("document.querySelectorAll('#seg-list .seg').length")
         ev.add("字幕轨 4 句已加载", seg_count == 4, f"实际 {seg_count} 句")
 
+        # ---------- 1.5 顶栏品牌锚点：唯一回首页入口 ----------
+        check_no_back_home(ev, browser, "学习页")
+        check_brand_home(ev, browser)
+
         # ---------- 2. 续播落位 ----------
         try:
             seeded = browser.eval(f"""(() => {{
@@ -1123,9 +1214,13 @@ def run(args) -> int:
             browser.eval("LApp.showView('library')")
             time.sleep(0.25)
             check_no_hscroll(ev, browser, f"{label} 教材库")
+            home_logo = read_logo(browser)
+            ev.shot(ev.artifacts / "logo-anchor" / f"{width}-home.png")
 
             browser.eval("LApp.showView('study')")
             time.sleep(0.35)
+            ev.shot(ev.artifacts / "logo-anchor" / f"{width}-study.png")
+            check_logo_anchor(ev, browser, label, home_logo.get("x", -999.0))
             check_no_hscroll(ev, browser, f"{label} 学习页")
             check_stage(ev, browser, label)
             check_dock(ev, browser, label)

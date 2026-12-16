@@ -2937,12 +2937,12 @@ test('same-document hash navigation activates the requested auxiliary view', asy
   assert.equal(app.getElement('view-hub').classList.contains('on'), true);
 });
 
-test('home buttons return to the library and replace the deep-link history entry', () => {
+test('brand returns to the library and replaces the deep-link history entry', () => {
   const app = bootApp();
   app.context.LApp.showView('units');
   assert.equal(app.getElement('view-units').classList.contains('on'), true);
 
-  app.getElement('btn-home').click();
+  app.getElement('btn-brand').click();
 
   assert.equal(app.getElement('view-library').classList.contains('on'), true);
   const last = app.historyStates[app.historyStates.length - 1];
@@ -2952,15 +2952,44 @@ test('home buttons return to the library and replace the deep-link history entry
   assert.equal(last.url, '#/library');
 });
 
+test('study topbar brand returns to the library without pushing a history entry', () => {
+  const app = bootApp();
+  app.context.LApp.showView('study');
+  assert.equal(app.getElement('view-study').classList.contains('on'), true);
+
+  app.getElement('btn-brand-study').click();
+
+  assert.equal(app.getElement('view-library').classList.contains('on'), true);
+  const last = app.historyStates[app.historyStates.length - 1];
+  assert.equal(last.state.view, 'library');
+  assert.equal(last.url, '#/library');
+});
+
+test('redundant back and home buttons are gone; brand is the only home entry', () => {
+  const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
+  const header = html.slice(html.indexOf('<header class="topbar">'), html.indexOf('</header>'));
+  const studyHeader = html.slice(html.indexOf('study-head study-topbar'),
+    html.indexOf('study-body'));
+
+  // 顶栏第一个可点元素就是品牌字标，且带可访问性标签
+  assert.match(header, /id="btn-brand"[^>]*aria-label="EarLoop 影音精听，返回首页"/);
+  assert.equal(header.includes('id="btn-home"'), false);
+  assert.equal(header.includes('id="nav-back"'), false);
+
+  // 学习页顶栏同样没有返回箭头与「首页」按钮，品牌字标承担回首页
+  assert.match(studyHeader, /id="btn-brand-study"[^>]*aria-label="EarLoop 影音精听，返回首页"/);
+  assert.equal(studyHeader.includes('id="btn-study-home"'), false);
+  assert.equal(studyHeader.includes('id="btn-study-back"'), false);
+});
+
 test('secondary navigation keeps admin out of the primary top bar', () => {
   const html = fs.readFileSync(path.join(__dirname, '../index.html'), 'utf8');
   const header = html.slice(html.indexOf('<header class="topbar">'), html.indexOf('</header>'));
 
-  assert.match(header, /id="btn-home"/);
+  assert.match(header, /id="btn-brand"/);
   assert.match(header, /id="btn-nav-more"/);
   assert.equal(header.includes('id="btn-admin"'), false);
   assert.match(html, /id="nav-more-panel"[\s\S]*?id="btn-admin"/);
-  assert.match(html, /id="btn-study-home"/);
   assert.match(html, /id="btn-sync-materials"/);
   assert.match(html, /id="btn-sync-series"/);
 });

@@ -5,7 +5,7 @@
    同步服务器（跨域 /api、/library）一律不拦：期数据由 LSync 写 IndexedDB，媒体 Blob 也进 IndexedDB，
    这样换服务器地址后缓存不会指向旧主机。 */
 /* sw-shell:begin · 由 scripts/gen-sw-shell.js 生成，勿手改 */
-var CACHE = 'lingua-shell-462e8c33';
+var CACHE = 'lingua-shell-f83e7a1e';
 var SHELL = [
   './', './index.html', './manifest.webmanifest', './icons/icon-192.png', './css/app.css',
   './css/study.css', './css/theme-warm.css', './css/select-ui.css', './css/vel-unified.css',
