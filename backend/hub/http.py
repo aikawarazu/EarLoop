@@ -32,12 +32,16 @@ from .config import Config
 from .routes import build_router
 from .site import SiteRoutes
 from .studio_api import HubStudioSession, StudioApi, studio_roots
-from . import access, job_state, store
+from . import access, job_state, netguard, store
 from .transport import MAX_BODY
 
 JOB_RETENTION_DAYS = 30
 JOB_SAVE_INTERVAL = 1.0
 INTERRUPTED_ERROR = "服务重启导致任务中断"
+# 读一个请求头的最长等待：没有它，慢连接会一直占着一个线程（慢速攻击）
+REQUEST_TIMEOUT = 30
+# 同时处理的连接上限；超了直接 503，避免线程被无限撑开
+MAX_CONCURRENCY = 96
 
 
 class EventBus:
@@ -88,6 +92,7 @@ def parse_progress_note(note: str) -> tuple[str, str]:
 class HubServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
+    max_concurrency = MAX_CONCURRENCY
 
     def __init__(self, addr, handler, cfg: Config):
         super().__init__(addr, handler)
@@ -98,6 +103,7 @@ class HubServer(ThreadingHTTPServer):
         self.router = build_router()
         rate = int(cfg.rate_limit or 0)
         self.limiter = access.RateLimiter(rate, cfg.rate_burst or 0) if rate > 0 else None
+        self._slots = threading.BoundedSemaphore(self.max_concurrency)
         self.studio = HubStudioSession(
             cfg.work / "studio", cfg.work / "studio-out",
             roots=studio_roots(cfg),
@@ -112,6 +118,31 @@ class HubServer(ThreadingHTTPServer):
         self._jobs_path = cfg.data / "jobs.json"
         self._last_job_save = 0.0
         self._restore_jobs()
+
+    # ---------------------------------------------------------- 并发闸门
+    def process_request(self, request, client_address):
+        """连接数超过上限时直接 503，不再新开线程（慢连接/扫描器防护）。"""
+        if not self._slots.acquire(blocking=False):
+            try:
+                request.sendall(b"HTTP/1.1 503 Service Unavailable\r\n"
+                                b"Retry-After: 5\r\n"
+                                b"Content-Type: text/plain; charset=utf-8\r\n"
+                                b"Content-Length: 0\r\nConnection: close\r\n\r\n")
+            except OSError:
+                pass
+            self.shutdown_request(request)
+            return
+        try:
+            super().process_request(request, client_address)
+        except Exception:
+            self._slots.release()
+            raise
+
+    def process_request_thread(self, request, client_address):
+        try:
+            super().process_request_thread(request, client_address)
+        finally:
+            self._slots.release()
 
     def _restore_jobs(self) -> None:
         """从磁盘恢复任务历史；重启时未结束的任务标记为 interrupted。"""
@@ -447,10 +478,9 @@ class HubServer(ThreadingHTTPServer):
         def make_worker(cancel):
             def worker():
                 try:
-                    if accepts_unit:
-                        result = fn(progress, cancel, unit_event)
-                    else:
-                        result = fn(progress, cancel)
+                    with netguard.local_allowed_scope(not self.cfg.public_mode):
+                        result = (fn(progress, cancel, unit_event) if accepts_unit
+                                  else fn(progress, cancel))
                     with self.jobs_lock:
                         job = self.jobs.get(job_id)
                         if not job:
@@ -649,7 +679,31 @@ class HubServer(ThreadingHTTPServer):
 class Handler(ApiV1, ApiLegacy, SiteRoutes, StudioApi, AccessApi,
               BaseHTTPRequestHandler):
     protocol_version = "HTTP/1.1"
-    server_version = "LinguaHub/0.2"
+    server_version = "LinguaHub/0.3"
+    # 读请求头/请求体的最长等待；超时由 handle_one_request 关闭连接
+    timeout = REQUEST_TIMEOUT
+
+    # 所有响应都带的安全头；CSP 只加在 HTML 文档上（见 _csp）
+    SECURITY_HEADERS = (
+        ("X-Content-Type-Options", "nosniff"),
+        ("Referrer-Policy", "no-referrer"),
+        ("X-Frame-Options", "SAMEORIGIN"),
+        ("Cross-Origin-Opener-Policy", "same-origin"),
+    )
+    # 页面：脚本只允许同源，样式允许内联（页面里大量 style="" 属性）；
+    # 图片/媒体允许 http(s)（海报与音频可能来自 mediaPublicBaseUrl 指向的 CDN）
+    CSP_PAGE = ("default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; "
+                "img-src 'self' data: blob: https: http:; "
+                "media-src 'self' blob: data: https: http:; "
+                "font-src 'self' data:; connect-src 'self' https: http:; "
+                "worker-src 'self' blob:; manifest-src 'self'; "
+                "frame-ancestors 'self'; base-uri 'self'; object-src 'none'; "
+                "form-action 'self'")
+    # 登录页自带内联脚本与样式，不能套用页面级 CSP
+    CSP_AUTH = ("default-src 'none'; script-src 'unsafe-inline'; "
+                "style-src 'unsafe-inline'; connect-src 'self'; "
+                "img-src 'self' data:; base-uri 'none'; form-action 'self'; "
+                "frame-ancestors 'none'")
 
     # 公网模式下无需登录也能访问的路径：登录页、学习页外壳、健康检查。
     PUBLIC_OPEN_EXACT = frozenset({
@@ -663,6 +717,15 @@ class Handler(ApiV1, ApiLegacy, SiteRoutes, StudioApi, AccessApi,
         if "/library/" in (args[0] if args else ""):
             return
         print("[hub] " + (fmt % args))
+
+    def end_headers(self):
+        """统一补安全头；HTML 文档额外带 CSP（由发送方设置 self._csp）。"""
+        for key, value in self.SECURITY_HEADERS:
+            self.send_header(key, value)
+        csp = getattr(self, "_csp", "")
+        if csp:
+            self.send_header("Content-Security-Policy", csp)
+        super().end_headers()
 
     TOKEN_COOKIE = "lingua_token"
 
@@ -703,6 +766,12 @@ class Handler(ApiV1, ApiLegacy, SiteRoutes, StudioApi, AccessApi,
         key = self._origin_key(origin)
         if not key:
             return False
+        cfg = self.server.cfg
+        if cfg.public_base_url:
+            # 公网部署必须声明对外地址：这时「当前请求来源」来自 Host /
+            # X-Forwarded-Host，可能被反代原样透传，不能当作同源基准。
+            return key == self._origin_key(cfg.public_base_url) or \
+                key in self._configured_origins()
         if key == self._meta()["origin"].lower():
             return True
         return key in self._configured_origins()
@@ -961,31 +1030,42 @@ class Handler(ApiV1, ApiLegacy, SiteRoutes, StudioApi, AccessApi,
         url = urlparse(self.path)
         path = unquote(url.path)
         query = parse_qs(url.query)
+        # 同一连接会复用 Handler 实例，逐请求的状态必须显式复位
+        self._req_meta = None
+        self._csp = ""
         try:
             for denied in (self._rate_limited, lambda: self._csrf_denied(method),
                            lambda: self._public_gate(method, path)):
                 if denied():
-                    if self.command not in ("GET", "HEAD"):
-                        self.close_connection = True
+                    self._unread_body_guard()
                     return
             area = self._area(path)
             if area and self._access_denied(area, method):
-                if self.command not in ("GET", "HEAD"):
-                    self.close_connection = True
+                self._unread_body_guard()
                 return
             route, match = self.server.router.match(method, path)
             if route is None:
-                if method != "GET":
-                    # 请求体没被读取，留在连接里会污染 keep-alive 的下一个请求
-                    self.close_connection = True
+                self._unread_body_guard()
                 raise FileNotFoundError(path)
-            getattr(self, route.action)(match, query)
+            # 公网模式下服务端主动出站（URL 导入）必须受 netguard 策略约束
+            with netguard.local_allowed_scope(not self.server.cfg.public_mode):
+                getattr(self, route.action)(match, query)
         except PermissionError as e:
+            self._unread_body_guard()
             self._error(403, e, "forbidden")
         except FileNotFoundError as e:
+            self._unread_body_guard()
             self._error(404, e, "not_found")
         except (ValueError, RuntimeError) as e:
+            self._unread_body_guard()
             self._error(400, e, "bad_request")
         except Exception as e:
+            # 500 只回一句通用文案：异常类型/堆栈只留在服务器日志里
             traceback.print_exc()
-            self._error(500, f"{type(e).__name__}: {e}", "internal")
+            self._unread_body_guard()
+            self._error(500, "服务器内部错误，详情见 Hub 控制台日志", "internal")
+
+    def _unread_body_guard(self) -> None:
+        """写请求提前返回时请求体还在连接里，必须关连接，否则会被当下一个请求解析。"""
+        if self.command not in ("GET", "HEAD"):
+            self.close_connection = True

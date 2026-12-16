@@ -21,11 +21,10 @@ import uuid
 from pathlib import Path
 from typing import Any
 from urllib.parse import urljoin, urlparse, urlunparse
-from urllib.request import Request, urlopen
 
 from lrcstudio.engine.pack import safe_id
 
-from . import store
+from . import netguard, store
 from .config import Config
 
 USER_AGENT = "LinguaHub/0.2 (+https://github.com/aikawarazu/langstu)"
@@ -102,8 +101,8 @@ def _read_bytes(url: str, limit: int = MAX_JSON) -> bytes:
         if size > limit:
             raise ValueError(f"文件超过 {_size_text(limit)}：{p.name}")
         return p.read_bytes()
-    req = Request(url, headers={"User-Agent": USER_AGENT})
-    with urlopen(req, timeout=TIMEOUT) as r:
+    with netguard.open_url(url, timeout=TIMEOUT,
+                           headers={"User-Agent": USER_AGENT}) as r:
         data = r.read(limit + 1)
     if len(data) > limit:
         raise ValueError(f"文件超过 {_size_text(limit)}：{url}")
@@ -143,9 +142,10 @@ def _download(url: str, dest: Path, *, kind: str = "audio",
             budget.spend(size, Path(url).name)
         shutil.copy2(Path(url), dest)
         return dest
-    req = Request(url, headers={"User-Agent": USER_AGENT})
+    req_headers = {"User-Agent": USER_AGENT}
     total = 0
-    with urlopen(req, timeout=TIMEOUT) as r, open(dest, "wb") as fh:
+    with netguard.open_url(url, timeout=TIMEOUT, headers=req_headers) as r, \
+            open(dest, "wb") as fh:
         while True:
             chunk = r.read(1024 * 1024)
             if not chunk:

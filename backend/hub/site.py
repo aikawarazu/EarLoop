@@ -66,7 +66,10 @@ class SiteRoutes:
 
     def legacy_file(self, m, q):
         cfg = self.server.cfg
-        root = cfg.legacy_roots[int(m.group("idx"))]
+        try:
+            root = cfg.legacy_roots[int(m.group("idx"))]
+        except (ValueError, IndexError) as exc:
+            raise FileNotFoundError("旧资源根不存在") from exc
         return send_file(self, safe_join(root, m.group("rel")),
                          cache="public, max-age=3600")
 
@@ -76,4 +79,6 @@ class SiteRoutes:
     def _static(self, path: Path, cache: str = "no-store"):
         if not path.is_file():
             raise FileNotFoundError(str(path))
+        if path.suffix.lower() == ".html":
+            self._csp = self.CSP_PAGE
         return send_file(self, path, cache=cache)

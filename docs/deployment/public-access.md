@@ -422,6 +422,9 @@ CI/本地无凭据时的替代验证：`python scripts/media-cdn-smoke.py` 会�
 
 ## 5. 安全清单
 
+> 威胁模型、逐项核查证据与「哪些风险由反代承担」的边界见
+> [public-exposure-threat-model.md](../security/public-exposure-threat-model.md)。
+
 发布前逐项确认：
 
 - [ ] `--bind 127.0.0.1`，公网入口只有反代 / 隧道；`nmap` 自查无 31366 暴露。
@@ -440,6 +443,12 @@ CI/本地无凭据时的替代验证：`python scripts/media-cdn-smoke.py` 会�
 - [ ] `data/progress.json` 有备份；不要手工编辑、不要提交。
 - [ ] 反代日志脱敏：不要把 `?token=` 原样留存（或用 `POST /auth/login`）。
 - [ ] 家庭 NAS 关闭 mDNS 广播（`--no-mdns`）时仍能正常解析公网域名。
+- [ ] `publicBaseUrl` 必填：公网模式下 CSRF 的「同源」以它为准，
+      空着会退回信任 `Host` / `X-Forwarded-Host`（反代透传时可被伪造）。
+- [ ] 反代转发 `X-Forwarded-For` 时用 `header_up … {remote_host}` **覆盖**客户端的值；
+      Hub 取最后一跳作为客户端 IP（限流分桶依据）。
+- [ ] 公网模式下用链接「添加课程」时，`127.0.0.1` / `localhost` / `169.254.169.254`
+      等地址会被拒绝（SSRF 防护）；局域网媒体服务器（192.168/10/172.16）不受影响。
 
 ## 6. 验证与排障
 

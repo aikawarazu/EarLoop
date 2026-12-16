@@ -30,10 +30,14 @@ def import_package(cfg, src: Path) -> dict:
             total = sum(i.file_size for i in z.infolist())
             if total > 8 * 1024 ** 3:
                 raise ValueError("zip 解压后超过 8 GB")
+            root = temp.resolve()
             for item in z.infolist():
                 target = (temp / item.filename).resolve()
-                if not str(target).startswith(str(temp.resolve())):
-                    raise ValueError("zip 包含越界路径")
+                try:
+                    # 必须按路径判定；字符串前缀会把 ../<同级目录> 当成「在里面」
+                    target.relative_to(root)
+                except ValueError as exc:
+                    raise ValueError("zip 包含越界路径") from exc
             z.extractall(temp)
         courses = sorted(temp.rglob("course.json"))
         if not courses:

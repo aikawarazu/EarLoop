@@ -150,6 +150,8 @@ class RateLimiter:
 
     CLEAN_THRESHOLD = 4096
     IDLE_SECONDS = 600.0
+    # 桶数量的硬上限：客户端 IP 来自反代头，理论上可以被大量不同的值灌爆
+    MAX_BUCKETS = 8192
 
     def __init__(self, per_minute: int, burst: int = 0) -> None:
         self.per_minute = max(1, int(per_minute or 1))
@@ -163,6 +165,11 @@ class RateLimiter:
         stamp = float(now if now is not None else time.time())
         with self._lock:
             self._maybe_clean(stamp)
+            if key not in self._buckets and len(self._buckets) >= self.MAX_BUCKETS:
+                # 桶已满：淘汰最久没动的桶。宁可让个别计数归零，也不能因为
+                # 桶满就把所有新客户端一并拒掉（那等于自伤式 DoS）。
+                oldest = min(self._buckets, key=lambda k: self._buckets[k][1])
+                self._buckets.pop(oldest, None)
             tokens, last = self._buckets.get(key, (float(self.capacity), stamp))
             tokens = min(float(self.capacity), tokens + (stamp - last) * self._rate)
             if tokens >= 1.0:
@@ -191,6 +198,12 @@ def _first(value: str) -> str:
     return str(value or "").split(",")[0].strip()
 
 
+def _last(value: str) -> str:
+    """取多段头里最靠右的一段（即最近一跳代理追加的那个值）。"""
+    parts = [p.strip() for p in str(value or "").split(",") if p.strip()]
+    return parts[-1] if parts else ""
+
+
 def _host_with_port(host: str, port: str) -> str:
     """X-Forwarded-Host 不带端口时用 X-Forwarded-Port 补齐；默认端口不补。"""
     host = str(host or "").strip()
@@ -208,8 +221,12 @@ def request_meta(headers, remote_ip: str, *, trust_proxy: bool,
                  fallback_host: str = "") -> dict:
     """解析请求的真实外部地址信息。
 
-    trust_proxy 关闭时不读任何 X-Forwarded-*，避免局域网客户端伪造来源；
-    开启后取第一个值（最靠近客户端的代理）。
+    trust_proxy 关闭时不读任何 X-Forwarded-*，避免局域网客户端伪造来源。
+    开启后：
+      - Proto / Host 取第一个值（最靠近客户端的代理写入的）；
+      - X-Forwarded-For 取**最后一个**值。客户端可以自带
+        `X-Forwarded-For: 1.2.3.4`，反代通常只是在后面追加真实地址，
+        取第一个等于让客户端自己决定自己是谁（限流分桶直接失效）。
     """
     scheme = "http"
     host = _first(headers.get("Host") or "") or str(fallback_host or "")
@@ -224,7 +241,7 @@ def request_meta(headers, remote_ip: str, *, trust_proxy: bool,
         if fwd_host:
             host = _host_with_port(fwd_host, _first(headers.get("X-Forwarded-Port") or ""))
             forwarded = True
-        fwd_ip = _first(headers.get("X-Forwarded-For") or "")
+        fwd_ip = _last(headers.get("X-Forwarded-For") or "")
         if fwd_ip:
             client_ip = fwd_ip
             forwarded = True

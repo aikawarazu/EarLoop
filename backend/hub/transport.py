@@ -23,6 +23,16 @@ RANGE = re.compile(r"bytes=(\d*)-(\d*)$")
 mimetypes.add_type("audio/mp4", ".m4a")
 
 
+def safe_upload_name(raw: str) -> str:
+    """X-File-Name → 安全的落盘文件名：只留最后一段，`.`/`..` 一律退化。
+
+    上传头是客户端可控的，除了目录成分还必须挡住 `.`/`..`：`Path("..").name`
+    仍是 `".."`，直接拼进去会变成「往上层目录写」。
+    """
+    name = Path(str(raw or "")).name
+    return "upload.bin" if not name or name in (".", "..") else name
+
+
 def safe_join(root: Path, rel: str) -> Path:
     target = (root / rel).resolve()
     try:

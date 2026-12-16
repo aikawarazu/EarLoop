@@ -248,6 +248,15 @@ class Config:
         if self.public_mode and self.features.get("admin"):
             out.append("公网模式下管理台仍开启：建议在 Access/反代后面再加一层认证，"
                        "或把 features.admin 设为 false")
+        if self.public_mode and self.features.get("studio"):
+            out.append("公网模式下字幕工作台已开启：它没有独立的账号体系，"
+                       "请确认外层（Cloudflare Access / basicauth）确实生效")
+        if self.public_mode and len(self.token) < 16:
+            out.append(f"访问令牌只有 {len(self.token)} 个字符：公网模式建议 ≥ 32 位随机值"
+                       "（删掉 data/access-token.txt 重启可自动生成）")
+        if self.public_mode and self.token and self.token_source.startswith("启动参数"):
+            out.append("令牌来自 --token：它会出现在进程列表与 shell 历史里，"
+                       "建议改用 data/access-token.txt 或 LINGUA_ACCESS_TOKEN")
         return out
 
     @property
