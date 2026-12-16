@@ -1,6 +1,6 @@
 # 公网访问部署指南
 
-> 适用版本：EarLoop Hub v0.2.0（`backend/run.py`）。
+> 适用版本：EarLoop Hub v0.2.5（`backend/run.py`）。
 > 本文只讲部署与安全，不含任何教材或站点内容。
 
 ## 0. 先明确边界
@@ -255,18 +255,159 @@ https://learn.example.com/media/<sid>/media/<tid>.<sha8>.exact.m4a?exp=179735534
 - CDN 回源时 Hub 仍会校验 `exp/sig`，所以「对外地址变了，安全模型没变」。
 - 需要放行 `Range` 并缓存 `206`（Cloudflare 默认支持；自建 Nginx 加
   `proxy_cache_valid 200 206 1y; proxy_set_header Range $http_range;`）。
+- 跨域读取（`fetch` / Web Audio）需要 CDN 回 `Access-Control-Allow-Origin`
+  与 `Access-Control-Expose-Headers: Content-Range, ETag, Accept-Ranges`；
+  Hub 的 `/media/*` 在请求 `Origin` 属于已配置来源时会自带这些响应头，
+  反代/CDN 不要把它们剥掉。
 - 媒体文件名自带 `sha8`（内容寻址），可以放心 `immutable` 长缓存。
 
-### 4.3 对象存储（S3 / R2 / OSS）
+### 4.3 对象存储直出（S3 / R2 / OSS / MinIO，推荐）
 
-两种用法：
+媒体是内容寻址（文件名带 `sha8`），上传到对象存储后由 CDN 直接对外，
+公网播放不经过 Hub；Hub 只负责课程包与进度合并。`scripts/publish-media.py`
+用标准库实现 SigV4 与上传，不引入运行期三方依赖。
 
-1. **只做缓存层**：桶指向 Hub 回源（保持签名校验），最简单。
-2. **直接对外**：把 `.exact.m4a`、字幕、封面按
-   `s3://bucket/<sid>/media/<tid>.<sha8>.m4a` 上传，桶设 public-read 且版本化。
-   此时 Hub 的 `sig` 参数会被对象存储忽略——安全由存储侧的
-   **预签名 URL / CDN token 鉴权**负责。把 `mediaTtl` 设为不超过预签名 TTL，
-   避免页面里的地址比签名先过期。
+#### 4.3.1 先记住一条等式
+
+```
+对象键 = 签名 URL 的路径去掉开头的 /
+```
+
+```
+Hub 输出   https://cdn.example.com/media/<sid>/media/t-audio.601a83b9.exact.m4a?exp=…&sig=…
+对象键                    media/<sid>/media/t-audio.601a83b9.exact.m4a
+```
+
+`mediaPublicBaseUrl` 带路径前缀时（如 `https://cdn.example.com/earloop`），
+两边都带同一个前缀：键是 `earloop/media/<sid>/…`。脚本会拒绝前缀不一致的
+配置，`--verify` 会逐个 `HEAD` 核对。这样 Hub 不需要为 CDN 改写任何路径。
+
+#### 4.3.2 建桶
+
+R2 / S3 / MinIO / OSS 都提供 S3 兼容端点。以 Cloudflare R2 为例：
+
+1. 控制台建桶 `earloop-media`（Region 选 Auto）。
+2. 建 API 令牌（Object Read & Write），记下 Access Key ID / Secret 与端点
+   `https://<account>.r2.cloudflarestorage.com`。
+3. 给桶绑定自定义域名 `https://cdn.example.com`（S3 用 CloudFront、
+   OSS 用 CDN 同理）。**不要**开桶的匿名 List。
+4. 桶策略（直出时只读）：
+
+```json
+{
+  "Version": "2012-10-17",
+  "Statement": [{
+    "Effect": "Allow",
+    "Principal": "*",
+    "Action": "s3:GetObject",
+    "Resource": "arn:aws:s3:::earloop-media/*"
+  }]
+}
+```
+
+> 不想公开桶时，改用 CDN 的 token 鉴权（Cloudflare Signed URLs / OSS 防盗链 /
+> CloudFront Signed URLs），把 `mediaTtl` 调到不超过 token TTL。
+
+#### 4.3.3 CORS（Range / HEAD / ETag）
+
+浏览器跨域取媒体（`fetch`、Web Audio、波形）以及 `<video>` 拖动进度条都依赖
+正确的 CORS 与 Range。桶或 CDN 的 CORS 至少要是：
+
+```json
+[{
+  "AllowedOrigins": ["https://learn.example.com"],
+  "AllowedMethods": ["GET", "HEAD", "OPTIONS"],
+  "AllowedHeaders": ["Range", "If-Range", "If-None-Match"],
+  "ExposeHeaders": ["Content-Range", "ETag", "Accept-Ranges", "Content-Length"],
+  "MaxAgeSeconds": 600
+}]
+```
+
+自建 Nginx（回源到桶或 Hub）等价配置：
+
+```nginx
+add_header Access-Control-Allow-Origin   "https://learn.example.com" always;
+add_header Access-Control-Expose-Headers "Content-Range, ETag, Accept-Ranges, Content-Length" always;
+add_header Access-Control-Allow-Headers  "Range, If-Range, If-None-Match" always;
+add_header Access-Control-Allow-Methods  "GET, HEAD, OPTIONS" always;
+if ($request_method = OPTIONS) { return 204; }
+```
+
+四条硬要求：
+
+- `Accept-Ranges: bytes` + `206 Content-Range`：没有它拖动进度条会整段重下；
+- `ETag` 必须暴露：播放器与前端靠它做 `If-None-Match` 条件请求；
+- `HEAD` 要回真实 `Content-Length`：播放器用它算时长与分片；
+- 媒体名带 `sha8`，可以 `Cache-Control: public, max-age=31536000, immutable`
+  （上传脚本已按文件名自动带上）。
+
+#### 4.3.4 上传
+
+```bash
+export S3_ENDPOINT=https://<account>.r2.cloudflarestorage.com
+export S3_BUCKET=earloop-media
+export S3_ACCESS_KEY_ID=…
+export S3_SECRET_ACCESS_KEY=…
+export S3_REGION=auto            # AWS 用真实区域，如 us-east-1
+
+python scripts/publish-media.py --dry-run        # 不需要凭据：先看键长什么样
+python scripts/publish-media.py --course demo    # 只传一门课
+python scripts/publish-media.py --jobs 4 --retries 4
+```
+
+- 缺凭据时打印「缺哪个变量」并以退出码 2 结束，不会抛堆栈；
+- 单次 PUT 直传（上限 5 GiB），>100 MB 的文件不做内存缓冲；
+- 重跑安全：先 `HEAD` 比 `ETag`（单 PUT 即 MD5）与大小，一致就跳过；
+- 429/5xx 指数退避重试；403 立即失败并提示检查桶名 / 区域 / 权限；
+- `*.mp3` 不外发：有 `.exact.m4a` 的跳过，没有的提示先跑
+  `python backend/check_audio.py --fix`；
+- 默认上传 `media/`、`subtitles/`、`content/`（`--include` 可限定），
+  因为 course.json 里的字幕与内容地址也会换成 CDN 地址。
+
+#### 4.3.5 切流量
+
+```bash
+python backend/run.py --public --bind 127.0.0.1 \
+  --public-base-url https://learn.example.com \
+  --media-public-base-url https://cdn.example.com
+```
+
+或写进 `lingua.config.json` 的 `mediaPublicBaseUrl`。重启后按顺序抽查：
+
+```bash
+# 1) 课程包里的媒体地址换成 CDN 域名，且带 exp/sig
+curl -s -H "X-Lingua-Token: $TOKEN" \
+  https://learn.example.com/api/v1/course/demo.json | grep -o '"url": "[^"]*"'
+# 2) 直接取：200 + Accept-Ranges + ETag + 正确 Content-Type
+curl -sI "<课程包里的媒体 URL>"
+# 3) 拖动进度条：206 + Content-Range
+curl -sI -H "Range: bytes=0-99" "<课程包里的媒体 URL>"
+# 4) 条件请求：304
+curl -sI -H "If-None-Match: <上一步的 ETag>" "<课程包里的媒体 URL>"
+```
+
+#### 4.3.6 自动核对
+
+```bash
+# 从 Hub 拉 course.json / index.json / /api/v1/library，
+# 把每个 CDN 地址还原成对象键并 HEAD，缺失/错位会逐条列出
+python scripts/publish-media.py --verify http://127.0.0.1:31366 --token "$TOKEN"
+```
+
+CI/本地无凭据时的替代验证：`python scripts/media-cdn-smoke.py` 会起假 S3、
+模拟 CDN 与真 Hub，并核对「URL 路径 == 对象键」、Range/HEAD/ETag/CORS、
+签名过期/篡改被拒；加 `--no-browser` 可跳过 Chrome 播放测试。
+
+#### 4.3.7 失效与回源
+
+- 换媒体 = 文件名里的 `sha8` 变 → 新键；旧键可留可删，CDN 不需要主动刷新；
+- 同名覆盖（脚本检测到 ETag 变化）后，按厂商刷新该 URL；建议对 `/media/*`
+  开长缓存 + 手动刷新，对 `/api/*` 保持 `no-store`；
+- 回源伙伴：桶直出时 CDN 回源到桶；想保留 Hub 的 HMAC 校验时，把 CDN 回源
+  指向 Hub 的 `/media/*`（即 4.2 的形态），两者可以同时存在：
+  边缘校验签名 + 桶做缓存层；
+- 直出时对象存储会忽略 `exp/sig`：安全由桶策略（只读、禁 List）或 CDN token
+  负责，`mediaTtl` 决定课程包里的地址多久过期。
 
 ### 4.4 HLS 分片（大课 / 移动网络）
 
@@ -302,11 +443,15 @@ https://learn.example.com/media/<sid>/media/<tid>.<sha8>.exact.m4a?exp=179735534
 
 ## 6. 验证与排障
 
-一键回归（本地起真 Hub + 反代，模拟外部访问，输出证据）：
+一键回归（全部只依赖标准库 / ffmpeg / 本机 Chrome）：
 
 ```bash
-python scripts/public-proxy-smoke.py
-# → docs/deployment/public-mode-smoke.md（401/403/206/304/429/非法 Origin 全量证据）
+python scripts/public-proxy-smoke.py     # 真 Hub + 反代：401/403/206/304/429/非法 Origin
+python scripts/media-cdn-smoke.py        # 假 S3 + 模拟 CDN + 真 Hub：上传、键/URL 一致、
+                                         # Range/HEAD/ETag/CORS、Chrome 播放与拖动、签名拒绝
+python scripts/publish-media.py --verify http://127.0.0.1:31366 --token "$TOKEN"
+                                         # 对真实桶：逐个 HEAD 核对 course.json 的媒体地址
+# → 证据分别写入 docs/deployment/public-mode-smoke.md 与 media-cdn-smoke.md
 ```
 
 手工抽查：
@@ -327,8 +472,12 @@ curl -i -H "Range: bytes=0-1023" "<课程包里的签名媒体 URL>"   # 206
 | 403「媒体签名已过期」 | `mediaTtl` 太短或页面缓存了旧课程包；刷新页面重新取 `course.json`，或调大 `mediaTtl` |
 | 404 `/studio/` | 公网模式默认关闭，属于预期；确需使用加 `--enable-studio` |
 | 429 | 命中令牌桶；看 `Retry-After`，或调大 `rateLimit/rateBurst` |
-| `<audio>` 跨域报 CORS | `mediaPublicBaseUrl` 指向的 CDN 没放行 `Range` 或没暴露 `Content-Range` |
+| `<audio>` 跨域报 CORS | `mediaPublicBaseUrl` 指向的 CDN 没放行 `Range` 或没暴露 `Content-Range`（见 4.3.3） |
 | 课程包媒体地址是 127.0.0.1 | 没配 `publicBaseUrl`，且反代没传 `X-Forwarded-Host` |
+| CDN 上 403/404 但桶里有文件 | 对象键与 URL 路径不一致：键必须是 URL 路径去掉开头的 `/`；用 `--verify` 定位 |
+| CDN 上 200 但 `<video>` 拖不动 | 缺 `Accept-Ranges`/`206` 或反代把 `Range` 吃掉了（见 4.3.3） |
+| 播放器报 CORS 但 `curl` 正常 | 桶的 CORS 没配 `ExposeHeaders`，`Content-Range`/`ETag` 读不到 |
+| `publish-media.py` 报 403 | 密钥没写权限、桶名/区域不匹配；R2 的桶必须属于该 Access Key |
 
 ## 7. 已知限制
 
@@ -338,3 +487,6 @@ curl -i -H "Range: bytes=0-1023" "<课程包里的签名媒体 URL>"   # 206
 - 公网模式下 `/api/v1/paths` 等管理向接口仍保持可用（有登录态才可访问），
   它们会返回服务器本地路径；如不需要，用外层 Access 只放行网页端路径。
 - 没有内置多用户与权限模型：一个令牌 = 一个家。要分权限请用 Access 的多策略。
+- 上传脚本用单次 PUT 直传，单文件上限 5 GiB；更大的课件需要先切片（HLS）或
+  改用 multipart。上传是「重跑安全」的，但删除已下架课程的旧对象需要手工处理
+  （对象存储生命周期规则更合适）。

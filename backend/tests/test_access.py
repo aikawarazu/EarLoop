@@ -241,6 +241,39 @@ class PublicMediaTest(_ServerCase):
         parts = urllib.parse.urlsplit(url)
         self.assertEqual(self.get(parts.path + "?" + parts.query)[0], 200)
 
+    def test_media_cors_allows_cdn_origin_and_exposes_range_headers(self):
+        """CDN 域名是配置里声明过的来源：媒体响应要能被跨域 fetch 读取。"""
+        self.start(media_public_base_url="https://cdn.example.com")
+        sid = make_course(self.cfg)
+        code, _, body = self.get(f"/api/v1/course/{sid}.json", self.authed())
+        url = json.loads(body)["units"][0]["audio"][0]["url"]
+        parts = urllib.parse.urlsplit(url)
+        target = parts.path + "?" + parts.query
+
+        code, headers, _ = self.get(target, {"Origin": "https://cdn.example.com"})
+        self.assertEqual(code, 200)
+        self.assertEqual(headers.get("Access-Control-Allow-Origin"),
+                         "https://cdn.example.com")
+        self.assertIn("Content-Range", headers.get("Access-Control-Expose-Headers") or "")
+        self.assertIn("ETag", headers.get("Access-Control-Expose-Headers") or "")
+
+        code, headers, _ = self.get(target, {"Origin": "https://cdn.example.com",
+                                            "Range": "bytes=0-3"})
+        self.assertEqual(code, 206)
+        self.assertEqual(headers.get("Access-Control-Allow-Origin"),
+                         "https://cdn.example.com")
+
+        code, headers, _ = self.get(target, {"Origin": "https://evil.example",
+                                            "Range": "bytes=0-3"})
+        self.assertEqual(code, 206)
+        self.assertFalse(headers.get("Access-Control-Allow-Origin"))
+
+        code, headers, _ = self.request("/media/" + sid + "/media/a.exact.m4a",
+                                       {"Origin": "https://cdn.example.com"},
+                                       "OPTIONS")
+        self.assertEqual(code, 204)
+        self.assertIn("If-Range", headers.get("Access-Control-Allow-Headers") or "")
+
     def test_tampered_signature_and_expiry_are_rejected(self):
         self.start()
         sid = make_course(self.cfg)

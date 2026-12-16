@@ -732,7 +732,8 @@ class Handler(ApiV1, ApiLegacy, SiteRoutes, StudioApi, AccessApi,
             self.send_header("Access-Control-Allow-Methods",
                              "GET,POST,PATCH,DELETE,OPTIONS")
             self.send_header("Access-Control-Allow-Headers",
-                             "Content-Type,X-File-Name,X-Lingua-Token,Range")
+                             "Content-Type,X-File-Name,X-Lingua-Token,"
+                             "Range,If-Range,If-None-Match")
             self.send_header("Access-Control-Max-Age", "600")
         self.send_header("Content-Length", "0")
         self.end_headers()
