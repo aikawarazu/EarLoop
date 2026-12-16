@@ -109,11 +109,30 @@ def parse_range(header: str, size: int):
 
 
 def send_file(handler, path: Path, *, cache: str = "no-store",
-              download: str = "", inline: bool = True) -> None:
-    """发送文件：支持 Range/206、ETag + If-None-Match/304、If-Range。"""
+              download: str = "", inline: bool = True,
+              cors_origin: str = "") -> None:
+    """发送文件：支持 Range/206、ETag + If-None-Match/304、If-Range。
+
+    cors_origin 非空时补上跨域读取所需响应头：媒体放在 CDN 域名、页面在
+    另一个域名时，`fetch`/Web Audio 需要 `Access-Control-Allow-Origin` 与
+    `Access-Control-Expose-Headers` 才能读 `Content-Range`/`ETag`。
+    `<audio>`/`<video>` 标签本身不需要 CORS，但调试与波形分析需要。
+    """
     if not path.is_file():
         handler._error(404, "文件不存在", "not_found")
         return
+
+    def cors() -> None:
+        if not cors_origin:
+            return
+        handler.send_header("Access-Control-Allow-Origin", cors_origin)
+        handler.send_header("Vary", "Origin")
+        handler.send_header("Access-Control-Expose-Headers",
+                            "Content-Range, ETag, Accept-Ranges, Content-Length")
+        handler.send_header("Access-Control-Allow-Methods", "GET, HEAD, OPTIONS")
+        handler.send_header("Access-Control-Allow-Headers",
+                            "Range, If-Range, If-None-Match")
+
     st = path.stat()
     size = st.st_size
     etag = file_etag(st)
@@ -124,6 +143,7 @@ def send_file(handler, path: Path, *, cache: str = "no-store",
         handler.send_header("ETag", etag)
         handler.send_header("Cache-Control", cache)
         handler.send_header("Accept-Ranges", "bytes")
+        cors()
         handler.end_headers()
         return
 
@@ -158,6 +178,7 @@ def send_file(handler, path: Path, *, cache: str = "no-store",
         handler.send_header("Content-Disposition", "inline")
     if limited:
         handler.send_header("Content-Range", f"bytes {start}-{end}/{size}")
+    cors()
     handler.end_headers()
     if handler.command == "HEAD" or length <= 0:
         return

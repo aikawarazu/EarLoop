@@ -196,7 +196,9 @@ document.getElementById('f').addEventListener('submit',function(e){{
             target = safe_join(store.series_dir(cfg, sid), rel)
         except PermissionError:
             return self._error(403, "路径越界", "forbidden")
-        return send_file(self, target, cache=MEDIA_CACHE)
+        origin = (self.headers.get("Origin") or "").strip()
+        allowed = origin if origin and self._origin_allowed(origin) else ""
+        return send_file(self, target, cache=MEDIA_CACHE, cors_origin=allowed)
 
     # ------------------------------------------------------------ 状态
     def v1_access(self, m, q):
