@@ -16,9 +16,9 @@ from lrcstudio.engine import ai as ai_mod
 from lrcstudio.engine.env import FUNASR_MODELS, WHISPER_MODELS
 from lrcstudio.engine.lrc import parse_any
 
-from . import (ads, ai_ops, asr, importer, ingest, job_state, langstu, pack,
-               pipeline, progress as progress_store, seekfix, store)
-from .transport import MAX_BODY, send_file
+from . import (ads, ai_ops, asr, importer, ingest, job_state, langstu, netguard,
+               pack, pipeline, progress as progress_store, seekfix, store)
+from .transport import MAX_BODY, safe_upload_name, send_file
 
 MAX_JOB_AI_CALLS = 2000
 
@@ -311,6 +311,9 @@ class ApiV1:
                   else local_path or str(p.get("url") or "").strip())
         if not source:
             raise ValueError("缺少 url、path 或 fileId")
+        if langstu.is_remote(source):
+            # 公网模式下不能让「导入」变成访问内网/云元数据的跳板
+            netguard.check(source)
         result = langstu.import_source(
             cfg,
             source,
@@ -758,7 +761,7 @@ class ApiV1:
             raise ValueError("缺少 Content-Length")
         if length > MAX_BODY:
             raise ValueError("文件超过 4 GB")
-        name = Path(self.headers.get("X-File-Name") or "upload.bin").name or "upload.bin"
+        name = safe_upload_name(self.headers.get("X-File-Name") or "")
         folder = cfg.inbox / uuid.uuid4().hex
         folder.mkdir(parents=True, exist_ok=True)
         target = folder / name

@@ -19,7 +19,7 @@ from lrcstudio.engine.lrc import parse_any
 
 from . import importer, pack, seekfix, store
 from .transport import (MAX_BODY, course_target, read_json_course,
-                        read_zip_course, safe_join)
+                        read_zip_course, safe_join, safe_upload_name)
 
 
 class ApiLegacy:
@@ -135,7 +135,7 @@ class ApiLegacy:
             raise ValueError("缺少 Content-Length")
         if length > MAX_BODY:
             raise ValueError("文件超过 4 GB")
-        name = Path(unquote(self.headers.get("X-File-Name") or "upload.bin")).name or "upload.bin"
+        name = safe_upload_name(unquote(self.headers.get("X-File-Name") or ""))
         is_pack = Path(name).suffix.lower() in (".zip", ".json")
         folder = (cfg.data / "imports") if is_pack else cfg.inbox
         folder = folder / uuid.uuid4().hex

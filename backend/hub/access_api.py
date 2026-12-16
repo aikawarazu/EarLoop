@@ -129,6 +129,7 @@ class AccessApi:
     def _auth_page(self, status: int, nxt: str, error: str = "") -> None:
         """无令牌时的最小登录页：不引入任何前端文件，也不把令牌写进 JS。"""
         cfg = self.server.cfg
+        self._csp = self.CSP_AUTH  # 这一页的内联脚本/样式单独放行
         if not self._wants_html():
             return self._json(status, {
                 "error": {"code": "unauthorized", "message": error or "需要访问令牌"},

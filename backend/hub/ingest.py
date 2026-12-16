@@ -28,7 +28,6 @@ import subprocess
 import sys
 import time
 import urllib.error
-import urllib.request
 import uuid
 from pathlib import Path
 from urllib.parse import unquote, urlparse
@@ -41,7 +40,7 @@ from lrcstudio.engine.env import cached_models
 from lrcstudio.engine.lrc import Sentence, finish, parse_any, to_lrc
 from lrcstudio.engine.pack import empty_content, hhmm, mime_of, safe_id
 
-from . import seekfix, store
+from . import netguard, seekfix, store
 
 USER_AGENT = "EarLoopHub/0.3 (+https://github.com/aikawarazu/EarLoop)"
 TIMEOUT = 30
@@ -248,20 +247,21 @@ def normalize_config(payload: dict | None) -> dict:
 # ---------------------------------------------------------------- HTTP 落盘
 
 def _read_bytes(url: str, timeout: int = TIMEOUT) -> bytes:
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
-    with urllib.request.urlopen(req, timeout=timeout) as response:
+    with netguard.open_url(url, timeout=timeout,
+                           headers={"User-Agent": USER_AGENT}) as response:
         return response.read()
 
 
 def probe_url(url: str) -> dict:
     """先 HEAD，必要时用 Range GET 探查类型；不改动服务端状态。"""
+    netguard.check(url)  # 被策略拒绝时直接给出明确原因，不伪装成「网络不通」
     last = None
     for method, extra in (("HEAD", {}), ("GET", {"Range": "bytes=0-0"})):
         headers = {"User-Agent": USER_AGENT}
         headers.update(extra)
         try:
-            req = urllib.request.Request(url, headers=headers, method=method)
-            with urllib.request.urlopen(req, timeout=15) as response:
+            with netguard.open_url(url, timeout=15, headers=headers,
+                                   method=method) as response:
                 ctype = (response.headers.get("Content-Type") or "").split(";")[0].strip().lower()
                 try:
                     length = int(response.headers.get("Content-Length") or 0)
@@ -269,6 +269,8 @@ def probe_url(url: str) -> dict:
                     length = 0
                 return {"contentType": ctype, "length": length,
                         "url": response.geturl(), "direct": _is_media_type(ctype)}
+        except netguard.UrlBlocked:
+            raise
         except urllib.error.HTTPError as exc:
             last = exc
             if method == "HEAD" and exc.code in (400, 403, 405, 501):
@@ -297,9 +299,10 @@ def _ext_for(url: str, ctype: str = "") -> str:
 def download_direct(url: str, dest: Path, *, ctype: str = "",
                     on_ratio=None, cancel=None) -> Path:
     dest.parent.mkdir(parents=True, exist_ok=True)
-    req = urllib.request.Request(url, headers={"User-Agent": USER_AGENT})
     try:
-        with urllib.request.urlopen(req, timeout=60) as response, open(dest, "wb") as fh:
+        with netguard.open_url(url, timeout=60,
+                               headers={"User-Agent": USER_AGENT}) as response, \
+                open(dest, "wb") as fh:
             got_type = (response.headers.get("Content-Type") or ctype or "").split(";")[0].strip().lower()
             if got_type in ("text/html", "application/xhtml+xml"):
                 raise IngestError("这个地址返回的是网页，不是音视频文件",
@@ -324,7 +327,7 @@ def download_direct(url: str, dest: Path, *, ctype: str = "",
                 fh.write(chunk)
                 if on_ratio and total:
                     on_ratio(min(1.0, received / total))
-    except IngestError:
+    except (IngestError, netguard.UrlBlocked):
         dest.unlink(missing_ok=True)
         raise
     except (urllib.error.URLError, OSError) as exc:
@@ -340,6 +343,7 @@ def _ytdlp_download(url: str, work: Path, *, on_ratio=None, cancel=None) -> tupl
     dl = _downloader()
     if not dl["ready"]:
         raise IngestError("没有可用的下载器", dl["hint"])
+    netguard.check(url)  # 下载器同样会出站，不能绕过守卫
     cmd = list(dl["command"]) + [
         "--no-playlist", "--no-warnings", "--newline", "--restrict-filenames",
         "--no-simulate",
@@ -677,6 +681,11 @@ def _job_payload(conf: dict) -> dict:
 def submit(server, payload: dict | None) -> dict:
     cfg = server.cfg
     conf = normalize_config(payload)
+    # 出站策略先校验一次：不合法的地址立刻 400，不建任务、不落盘。
+    # 任务里还会再校验一遍（覆盖重定向与字幕地址）。
+    for key in ("url", "subtitleUrl"):
+        if conf.get(key):
+            netguard.check(conf[key])
     caps = capabilities(force=True)
     if not caps["ffmpeg"]["ready"]:
         raise IngestError("缺少 ffmpeg，无法处理音视频", caps["ffmpeg"]["hint"])
