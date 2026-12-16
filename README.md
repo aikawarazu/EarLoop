@@ -123,7 +123,7 @@ Windows 也可以直接运行 `lingua-android/startSync.bat`，它会拉起同�
 
 ```bash
 python -m unittest discover -s backend/tests -t .          # Hub（257）
-node --test lingua-web/tests/*.test.js                     # 网页端（321，Node 18+ / 22）
+node --test lingua-web/tests/*.test.js                     # 网页端（323，Node 18+ / 22）
 cd lrc-studio/tests && PYTHONPATH=.. python -m unittest discover -s . -t . -p "test_*.py"   # 字幕台（82）
 ```
 
