@@ -1,0 +1,75 @@
+# ============================================================
+# EarLoop 仓库忽略规则
+# 原则：源码、文档、脚本入库；运行时数据、工具链、构建产物、
+#       大体积素材与密钥一律不入库。
+# 克隆后的初始化见 scripts/init-env.ps1，清理见 scripts/clean.ps1
+# ============================================================
+
+# ---------- 运行时数据与日志（README 约定：不入库） ----------
+# 注意：必须用 /data/ 锚定根目录，否则会误伤源码包里名为 data 的目录
+# （如 lingua-android/app/src/main/java/com/lingua/app/data/）
+/data/
+*.log
+.logs/
+.tmp/
+*.tmp
+*.stackdump
+
+# ---------- Python ----------
+__pycache__/
+*.py[cod]
+.pytest_cache/
+*.egg-info/
+.venv/
+venv/
+
+# ---------- 本地工具链与 Android 构建产物 ----------
+.toolchain/
+.gradle/
+lingua-android/.gradle/
+lingua-android/.kotlin/
+lingua-android/build/
+lingua-android/app/build/
+lingua-android/local.properties
+*.apk
+*.aab
+*.keystore
+*.jks
+
+# ---------- 导出 / 生成物 ----------
+lrc-studio/output/
+lrc-studio/_work/
+lingua-sync/library/
+lingua-web/.verify/
+dist/
+
+# ---------- 外部研究素材（体积过大，只留本地） ----------
+英语学习App项目-交接包/
+
+# ---------- AI / 编辑器工具产物 ----------
+.codebuddy/
+.superpowers/
+.playwright-cli/
+.trae-html-share-packages/
+.qoder-office-pptx-locks/
+.qoder-office-xlsx-locks/
+
+# ---------- 密钥与本机配置 ----------
+lrc-studio/ai_config.json
+lingua.config.local.json
+# 本地环境变量（OSS 凭据等，禁止入库；保留 .env.example 模板）
+.env
+.env.*
+!.env.example
+
+# ---------- 根目录临时脚本与截图 ----------
+/_*.py
+/_*.log
+/_*.err
+/bash.exe.stackdump
+/final-bottom-bar.png
+
+# ---------- 系统文件 ----------
+.DS_Store
+Thumbs.db
+desktop.ini

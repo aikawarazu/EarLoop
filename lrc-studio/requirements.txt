@@ -1,0 +1,23 @@
+# 桌面窗口（必需）
+pywebview>=5.0
+
+# 音频处理依赖系统里的 ffmpeg（需在 PATH 中），不需要 pip 包。
+
+# Whisper 转写后端（可选）。
+# 程序会自动在以下位置寻找已经装好的 faster-whisper：
+#   环境变量 LRC_STUDIO_DEPS / <程序目录>/deps /
+#   <程序目录上级>/.toolchain/py-deps / ~/.cache/lingua-forge/deps
+# 都没有时才需要自己装：
+# faster-whisper>=1.1.0
+
+# FunASR 转写后端（可选，默认推荐）。独立 venv，避免与 faster-whisper 的
+# numpy / torch 依赖冲突；程序会自动寻找：
+#   <仓库>/.toolchain/funasr-venv/Scripts/python.exe（Windows）
+#   <仓库>/.toolchain/funasr-venv/bin/python（macOS / Linux）
+# 或环境变量 LRC_STUDIO_FUNASR_PYTHON 指向的 Python。
+# 安装：
+#   python -m venv .toolchain/funasr-venv
+#   .toolchain/funasr-venv/Scripts/python -m pip install torch==2.5.1 torchaudio==2.5.1 \
+#       -f https://mirrors.aliyun.com/pytorch-wheels/cpu/
+#   .toolchain/funasr-venv/Scripts/python -m pip install "funasr==1.4.29" "transformers<5"
+

@@ -1,0 +1,5 @@
+faster-whisper>=1.0.3,<2
+ctranslate2>=4.0,<5
+av>=11,<14
+onnxruntime>=1.17,<2
+tokenizers>=0.15,<1

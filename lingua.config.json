@@ -1,0 +1,60 @@
+{
+  "schemaVersion": 1,
+  "profile": "dev",
+  "site": {
+    "name": "EarLoop",
+    "resourceBase": "http://langsync.local:31366",
+    "personalBase": "http://langsync.local:31366"
+  },
+  "publicBaseUrl": "",
+  "mediaPublicBaseUrl": "",
+  "trustProxy": false,
+  "access": {
+    "mediaTtl": 3600,
+    "sessionTtl": 604800,
+    "rateLimit": 0,
+    "rateBurst": 0
+  },
+  "features": {
+    "admin": true,
+    "studio": true,
+    "plan": true,
+    "playlist": true
+  },
+  "oss": {
+    "endpoint": "",
+    "bucket": "earloop-courses",
+    "region": "us-east-1",
+    "prefix": "",
+    "versioning": false,
+    "releaseRetention": 1,
+    "releasePublicRead": true,
+    "keepSources": true,
+    "gcGraceSeconds": 86400,
+    "legacyMirror": false,
+    "cacheDir": "",
+    "corsOrigins": ["*"]
+  },
+  "profiles": {
+    "dev": {},
+    "public": {
+      "site": {
+        "resourceBase": "https://example.com",
+        "personalBase": "https://example.com"
+      },
+      "publicBaseUrl": "https://example.com",
+      "mediaPublicBaseUrl": "",
+      "trustProxy": true,
+      "access": {
+        "mediaTtl": 3600,
+        "sessionTtl": 604800,
+        "rateLimit": 600,
+        "rateBurst": 120
+      },
+      "features": {
+        "admin": false,
+        "studio": false
+      }
+    }
+  }
+}

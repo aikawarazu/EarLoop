@@ -1,0 +1,513 @@
+body {
+  background: var(--bg);
+  color: var(--tx);
+}
+
+.topbar {
+  height: 64px;
+  padding: 0 22px;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  border-bottom-color: var(--line);
+  box-shadow: 0 2px 14px rgba(92, 64, 32, .04);
+}
+
+.brand {
+  font-size: 17px;
+  letter-spacing: .01em;
+}
+
+.brand small {
+  color: var(--tx3);
+}
+
+.top-nav {
+  min-height: 34px;
+  border-radius: 999px;
+  padding-inline: 13px;
+}
+
+main {
+  max-width: 1120px;
+  padding: 28px 20px 120px;
+}
+
+.hero-min {
+  padding: 18px 4px 24px;
+  margin-bottom: 22px;
+}
+
+.hero-min h1 {
+  font-size: clamp(23px, 2.4vw, 30px);
+  line-height: 1.35;
+  letter-spacing: -.02em;
+}
+
+.hero-min p {
+  max-width: 760px;
+  color: var(--tx2);
+  font-size: 14px;
+}
+
+.tags span {
+  border-radius: 999px;
+  box-shadow: none;
+}
+
+.import-bar {
+  align-items: center;
+  margin-bottom: 24px;
+}
+
+.import-bar .btn {
+  min-height: 40px;
+  border-radius: 999px;
+  padding-inline: 18px;
+}
+
+.sec-title {
+  margin: 22px 4px 10px;
+  color: var(--tx);
+  font-size: 13px;
+  letter-spacing: .02em;
+}
+
+.course-list {
+  grid-template-columns: minmax(0, 1fr);
+  gap: 10px;
+}
+
+.course-card {
+  min-height: 78px;
+  padding: 14px 16px;
+  border-radius: 18px;
+  box-shadow: var(--sh-sm);
+}
+
+.course-card:hover {
+  transform: none;
+  box-shadow: var(--sh);
+}
+
+.cc-title {
+  font-size: 15px;
+}
+
+.cc-sub {
+  color: var(--tx3);
+}
+
+.cc-actions {
+  flex-direction: row;
+  align-items: center;
+  gap: 7px;
+}
+
+.cc-actions .btn {
+  border-radius: 999px;
+}
+
+.badge {
+  border-radius: 999px;
+}
+
+.sync-strip {
+  border-radius: 16px;
+}
+
+.note-foot {
+  color: var(--tx3);
+}
+
+.page-title {
+  padding-inline: 4px;
+}
+
+.page-sub {
+  padding-inline: 4px;
+}
+
+.units-toolbar {
+  padding: 4px;
+  margin-bottom: 14px;
+}
+
+.units-toolbar .select-ui {
+  min-width: min(360px, 100%);
+}
+
+.unit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  border: 0;
+  border-radius: 0;
+  overflow: visible;
+}
+
+.unit-row {
+  margin: 0;
+  padding: 13px 16px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  box-shadow: var(--sh-sm);
+}
+
+.unit-row:hover {
+  transform: none;
+  box-shadow: var(--sh);
+}
+
+.ur-no {
+  width: 34px;
+  height: 34px;
+  display: inline-grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--panel2);
+  color: var(--a2);
+}
+
+.ur-btn {
+  border-radius: 50%;
+}
+
+#view-study {
+  background: var(--bg);
+  color: var(--tx);
+}
+
+#view-study .study-rail {
+  background: transparent;
+  border: 0;
+  box-shadow: none;
+  padding: 12px 0;
+  gap: 10px;
+}
+
+#view-study .study-rail .rail-btn {
+  position: relative;
+  width: 44px;
+  height: 44px;
+  min-height: 44px;
+  margin: 0 auto;
+  padding: 0;
+  border: 0;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--tx3);
+  display: grid;
+  place-items: center;
+  transition: background .16s ease, color .16s ease, transform .16s ease;
+}
+
+#view-study .study-rail .rail-btn > span:not(.rail-ic) { display: none; }
+#view-study .study-rail .rail-ic { width: 22px; height: 22px; display: inline-flex; align-items: center; justify-content: center; }
+#view-study .study-rail .rail-ic svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+
+#view-study .study-rail .rail-btn.on,
+#view-study .study-rail .rail-btn:hover {
+  color: var(--a2);
+  background: var(--a-soft);
+}
+#view-study .study-rail .rail-btn:active { transform: translateY(1px); }
+#view-study .study-rail .rail-btn::after {
+  content: attr(data-label);
+  position: absolute;
+  left: calc(100% + 10px);
+  top: 50%;
+  transform: translateY(-50%);
+  padding: 5px 9px;
+  border-radius: 8px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  box-shadow: var(--sh-sm);
+  color: var(--tx);
+  font-size: 12px;
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity .14s ease;
+  z-index: 60;
+}
+#view-study .study-rail .rail-btn:hover::after,
+#view-study .study-rail .rail-btn:focus-visible::after { opacity: 1; }
+
+#view-study .player-card,
+#view-study .col-transcript {
+  background: var(--panel);
+  border-color: var(--line);
+  box-shadow: var(--sh);
+}
+
+#view-study .cue-card {
+  background: var(--panel2);
+  border-color: var(--line);
+}
+
+#view-study .seg-list .seg {
+  background: var(--panel2);
+  border-color: var(--line);
+}
+
+#view-study .seg-list .seg:hover {
+  background: #fffcf6;
+  border-color: var(--a-line);
+}
+
+#view-study .seg-list .seg.active {
+  background: var(--a-soft);
+  border-color: var(--a);
+}
+
+#view-study .learn-control-dock {
+  border-color: var(--line);
+  background: color-mix(in srgb, var(--panel) 94%, var(--bg));
+}
+
+#view-study .study-drawer {
+  background: var(--panel);
+  border-color: var(--line);
+}
+
+#view-study #vocab-rail {
+  position: absolute;
+  top: 50%;
+  right: clamp(10px, 3.2%, 28px);
+  z-index: 40;
+  width: min(244px, 36%);
+  max-height: 72%;
+  overflow: auto;
+  transform: translateY(-50%);
+  background: rgba(255, 250, 243, .94);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--sh);
+}
+
+#view-study .vocab-row {
+  color: var(--tx);
+  border-radius: 10px;
+}
+
+#view-study .vocab-row:hover {
+  background: var(--a-soft);
+}
+
+#view-study .vw-w,
+#view-study .vw-h b { color: var(--a2); }
+#view-study .vw-m,
+#view-study .vw-n { color: var(--tx2); }
+
+@media (max-width: 860px) {
+  #view-study .seg-list { min-height: 0; }
+
+  #view-study .study-head.study-topbar {
+    flex: 0 0 auto;
+    height: auto;
+    min-height: 108px;
+    padding: 8px 12px;
+    gap: 6px 10px;
+    flex-wrap: wrap;
+  }
+
+  #view-study .study-topbar .sh-txt {
+    flex: 1 1 0;
+  }
+
+  #view-study .study-topbar .sh-actions {
+    flex: 0 0 100%;
+    width: 100%;
+    min-width: 0;
+    flex-wrap: nowrap;
+    justify-content: flex-start;
+  }
+
+  #view-study .study-topbar .sh-actions > * {
+    flex: 0 0 auto;
+  }
+
+  #view-study .study-topbar .sh-actions:not(:has(.top-more[open])) {
+    overflow-x: auto;
+    overflow-y: hidden;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 14px), transparent 100%);
+    mask-image: linear-gradient(90deg, #000 0, #000 calc(100% - 14px), transparent 100%);
+  }
+
+  #view-study .study-topbar .sh-actions::-webkit-scrollbar {
+    display: none;
+  }
+
+  #view-study .study-topbar .top-more[open] .top-more-panel {
+    position: fixed;
+    top: 116px;
+    right: 12px;
+    max-width: calc(100vw - 24px);
+  }
+}
+
+@media (max-width: 640px) {
+  .topbar { height: 58px; padding-inline: 14px; }
+  main { padding: 20px 12px 110px; }
+  .course-card { align-items: flex-start; flex-wrap: wrap; }
+  .cc-actions { width: 100%; justify-content: flex-end; }
+  .units-toolbar .select-ui { min-width: 100%; }
+  .unit-row { gap: 10px; padding: 12px; }
+  .ur-meta { display: none; }
+}
+
+#view-study .seg-list:not(.m-cloze):not(.m-blind) .seg .w.cur:not(.key):not(.ph):not(.gr) {
+  background: var(--chip-word-bg);
+  color: var(--chip-word-fg);
+  box-shadow: 0 0 0 2px var(--chip-word), 0 0 0 4px rgba(207,125,54,.14);
+}
+
+/* ---------- 平板区间（641–1100，v0.2.2） ----------
+   v0.2.1 的 16:9 修复只写在 ≤640；641–1100 仍由网格行高决定舞台高度：
+   768 下被压成 660×142（视频只剩一条），1024/1100 反而拉成 473×500 / 514×500。
+   这里按卡片宽度定高，舞台始终保持 16:9，多出来的高度让给字幕。 */
+@media (max-width: 1100px) {
+  #view-study .col-player .study-stage {
+    flex: 0 0 auto;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    min-height: 0;
+  }
+  #view-study .study-split #video { height: 100%; aspect-ratio: 16 / 9; }
+  #view-study .study-split .audio-visual { height: 100%; min-height: 0; }
+  /* 961–1100 双栏时卡片比 16:9 高，画面与当前句居中，不在卡片底部留一块空白 */
+  #view-study .player-card { justify-content: center; }
+}
+@media (max-width: 960px) {
+  /* 单列时播放卡吃自身内容高度，字幕拿剩下的，不再两行等分把画面压扁。
+     但 768 宽下 660×371 的 16:9 会把字幕区挤到只剩表头，所以按视口高度封顶：
+     宽度 = min(卡片宽, 32vh×16/9)，比例仍然严格 16:9，画面居中。 */
+  #view-study .study-split { grid-template-rows: auto minmax(0, 1fr); }
+  #view-study .col-player .study-stage {
+    width: min(100%, calc(32vh * 16 / 9));
+    height: auto;
+    aspect-ratio: 16 / 9;
+    align-self: center;
+  }
+  /* 窄一点时当前句卡让出高度给 16:9 画面 */
+  #view-study .cue-card { min-height: 64px; max-height: 96px; }
+}
+
+/* ---------- 桌面档（≥1101，v0.2.4） ----------
+   16:9 是所有档位的设计基线，但桌面档原来由网格行高决定高度：
+   1280 下是 611×397（比例 1.54），和 390/768/1024 的 16:9 不一致。
+   这里按视口高度预留顶栏 / 当前句卡 / 底栏后定宽，多出来的高度还给「当前句」卡，
+   舞台永远是 16:9，画面不再被拉成 1.54。 */
+@media (min-width: 1101px) {
+  #view-study .col-player .study-stage {
+    flex: 0 0 auto;
+    width: min(100%, calc((100dvh - 420px) * 16 / 9));
+    height: auto;
+    aspect-ratio: 16 / 9;
+    min-height: 0;
+    align-self: center;
+  }
+  #view-study .study-split #video { height: 100%; aspect-ratio: 16 / 9; }
+  #view-study .study-split .audio-visual { height: 100%; min-height: 0; }
+  #view-study .player-card { justify-content: center; }
+}
+
+/* ---------- 触控目标（≤960，v0.2.4） ----------
+   v0.2.3 在平板/手机档把顶栏动作按钮压到 32–38px，低于常见的 40px 触控下限。
+   这里统一撑到 40px；空间不够时让动作区换行/横滑，而不是缩小可点区域。 */
+@media (max-width: 960px) {
+  #view-study .study-topbar .btn.sm { min-height: 40px; }
+  #view-study .study-topbar .top-more > summary {
+    display: inline-flex; align-items: center; min-height: 40px;
+  }
+}
+
+/* ---------- 手机首屏（≤640，v0.2.1 重排） ----------
+   390 宽时原来的两行等分网格把播放卡压成 280×112（16:9 被拉扁），
+   顶栏「轨道 / 缓存」被挤到 x=448 需要横滑。这里：舞台固定 16:9、
+   字幕吃剩余高度、顶栏按「目录 / 收藏 / 上下期 / 轨道缓存」重新排序。 */
+@media (max-width: 640px) {
+  #view-study .study-rail {
+    flex: 0 0 46px;
+    width: 46px;
+    padding: 6px 0;
+  }
+  #view-study .study-rail .rail-btn { width: 42px; }
+
+  #view-study .study-split {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr);
+    gap: 8px;
+    padding: 6px 8px;
+  }
+  #view-study .player-card { padding: 8px; gap: 8px; border-radius: 18px; }
+  /* 舞台按 16:9 定高，不再由网格行高决定，视频不会被拉扁 */
+  #view-study .col-player .study-stage {
+    flex: 0 0 auto;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    min-height: 0;
+  }
+  #view-study .study-split #video { height: 100%; aspect-ratio: 16 / 9; }
+  #view-study .study-split .audio-visual { height: 100%; min-height: 0; }
+  #view-study .cue-card {
+    min-height: 64px;
+    max-height: 104px;
+    padding: 8px 12px;
+    border-radius: 14px;
+  }
+  #view-study .cue-card .cue-en { font-size: 15.5px; line-height: 1.45; }
+  #view-study .cue-card .cue-zh { font-size: 13px; margin-top: 2px; }
+  #view-study .cue-card .cue-time { display: none; }
+
+  #view-study .transcript-head { flex: 0 0 auto; padding: 8px 10px 0; }
+  #view-study .th-title b { font-size: 14px; }
+  #view-study .transcript-tabs .ttab { font-size: 13px; padding: 0 9px; }
+  #view-study .seg-list { padding: 8px; gap: 7px; min-height: 0; }
+
+  /* 触控目标统一到 ≥40px（v0.2.3 这里是 32px，低于常见建议） */
+  #view-study .study-topbar .btn.sm {
+    height: 40px; min-width: 40px; font-size: 12.5px; padding: 4px 9px;
+  }
+  #view-study .study-topbar .btn.sm.dock-icon { width: 40px; min-width: 40px; }
+  #view-study .study-topbar .sh-actions { gap: 6px; }
+  /* 390 宽：动作区原来是 443px 内容塞进 366px 的横滑带，「切换课程」整块在屏外。
+     改成整行换行，所有入口都在首屏，不再有看不见的横向滚动。
+     （:not(...) 选择器与 ≤860 的横滑规则同源，必须一起覆盖） */
+  #view-study .study-topbar .sh-actions,
+  #view-study .study-topbar .sh-actions:not(:has(.top-more[open])) {
+    flex-wrap: wrap;
+    overflow: visible;
+    row-gap: 6px;
+    -webkit-mask-image: none;
+    mask-image: none;
+  }
+  /* 低频的「切换课程」排到最后，常用的留在第一屏 */
+  #view-study .study-topbar .sh-actions #btn-catalog { order: -5; }
+  #view-study .study-topbar .sh-actions #btn-fav-unit { order: -4; }
+  #view-study .study-topbar .sh-actions #btn-prev-ep { order: -3; }
+  #view-study .study-topbar .sh-actions #btn-next-ep { order: -2; }
+  #view-study .study-topbar .sh-actions .top-more { order: -1; }
+  /* 「轨道 / 缓存」也是触控目标：撑到 40px 高，文字不换行 */
+  #view-study .study-topbar .top-more > summary {
+    display: inline-flex; align-items: center;
+    min-height: 40px; padding: 4px 10px; font-size: 11.5px;
+  }
+}
+
+/* ---------- 品牌字标：全站唯一的回首页入口 ----------
+   首页顶栏的 22px（≤640 为 14px）左边距就是 logo 锚点。
+   学习页顶栏去掉「返回 / 首页」按钮后，把同一条左边线对齐过来，
+   这样在首页与学习页之间切换时 logo 不会横向跳动
+   （scripts/ux-smoke.py 会在 390/768/1024/1280 量 getBoundingClientRect().x）。 */
+#view-study .study-head.study-topbar {
+  padding-inline: 22px;
+}
+
+@media (max-width: 640px) {
+  #view-study .study-head.study-topbar {
+    padding-inline: 14px;
+  }
+}

@@ -1,0 +1,1486 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lingua 交互改版原型（一次性，勿合入）</title>
+<!--
+  问题：把改版建议落地后，界面长什么样、跳转怎么走？
+  已定：播放页方案 B + 4 处修正（配置收起 / 播放列表上一级 / 章节只留一处 / 字幕出一级）。
+  本轮新增：播单三类型 + 进度分份、最近播放、教材降级成 4 个 tab、
+            失效资源置灰、播不了就跳过、最后一课不静默回绕。
+  性质：一次性原型，无依赖、无构建，双击打开即可；验证完就删，不要合进 App。
+-->
+<style>
+*{box-sizing:border-box}
+:root{
+  --brand:#6365DA; --brand-soft:#EDEEFC; --bg:#F6F7FB; --card:#fff;
+  --ink:#1B1E28; --muted:#8A90A6; --line:#E9EBF2; --warn:#B26A00; --danger:#C0392B; --ok:#1E7A3C;
+  --p-bg:#10121A; --p-card:#141824; --p-ink:#EDEFF5; --p-muted:#8A90A6; --p-accent:#B9BDF0;
+  --sub:17px;
+}
+html.dark{--bg:#0E1016;--card:#171A23;--ink:#EDEFF5;--muted:#8A90A6;--line:#262B38;--brand-soft:#23263A}
+body{margin:0;font:14px/1.55 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;
+  background:#DFE2EC;color:var(--ink);display:flex;gap:32px;justify-content:center;align-items:flex-start;padding:26px 20px 60px}
+html.dark body{background:#07080C}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;cursor:pointer}
+
+/* ---------- 左侧说明面板 ---------- */
+.side{width:300px;flex:none;display:flex;flex-direction:column;gap:14px;position:sticky;top:26px}
+.side h1{font-size:17px;margin:0}
+.side .tag{display:inline-block;font-size:11px;padding:2px 8px;border-radius:999px;background:#111;color:#fff}
+.side .box{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:12px 14px}
+.side .box h2{font-size:12px;margin:0 0 8px;color:var(--muted);font-weight:600;letter-spacing:.04em}
+.side .links{display:flex;flex-wrap:wrap;gap:6px}
+.side .links button{border:1px solid var(--line);border-radius:999px;padding:6px 11px;font-size:12px;min-height:32px}
+.side .links button.on{background:var(--brand);color:#fff;border-color:var(--brand)}
+.side pre{margin:0;font:12px/1.6 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;color:var(--ink)}
+.side .map{font-size:12px;line-height:1.75;color:var(--muted)}
+.side .map b{color:var(--ink);font-weight:600}
+
+/* ---------- 手机 ---------- */
+.phone{width:390px;height:844px;flex:none;border-radius:46px;background:#0b0d13;padding:10px;
+  box-shadow:0 30px 80px rgba(0,0,0,.35)}
+.screen{position:relative;width:100%;height:100%;border-radius:38px;background:var(--bg);overflow:hidden;display:flex;flex-direction:column}
+.pages{position:relative;flex:1;overflow:hidden}
+.layer{position:absolute;inset:0;overflow:hidden;z-index:1}
+.page{position:absolute;inset:0;overflow-y:auto;padding:0 0 18px;background:var(--bg)}
+/* 转场：层级不同，方向不同。tab 之间淡入淡出；二级页左右推拉；播放页从底部升起 */
+.out-tab{animation:outTab .14s ease forwards}
+.in-tab{animation:inTab .22s cubic-bezier(.2,.8,.2,1)}
+@keyframes outTab{to{opacity:0}}
+@keyframes inTab{from{opacity:0;transform:scale(.97)}}
+.out-push{animation:outPush .28s cubic-bezier(.2,.8,.2,1) forwards}
+.in-push{animation:inPush .28s cubic-bezier(.2,.8,.2,1);z-index:2}
+@keyframes outPush{to{transform:translateX(-26%);opacity:.55}}
+@keyframes inPush{from{transform:translateX(100%)}}
+.out-pop{animation:outPop .28s cubic-bezier(.2,.8,.2,1) forwards;z-index:2}
+@keyframes outPop{to{transform:translateX(100%)}}
+.out-player{animation:outPlayer .3s cubic-bezier(.2,.8,.2,1) forwards}
+.in-player{animation:inPlayer .32s cubic-bezier(.2,.8,.2,1);z-index:2}
+@keyframes outPlayer{to{transform:scale(.94);opacity:.4}}
+@keyframes inPlayer{from{transform:translateY(100%)}}
+.out-playerClose{animation:outPlayerClose .3s cubic-bezier(.2,.8,.2,1) forwards;z-index:2}
+@keyframes outPlayerClose{to{transform:translateY(100%)}}
+
+.hd{display:flex;align-items:flex-start;gap:8px;padding:18px 20px 10px}
+.hd .t{flex:1;min-width:0}
+.hd h2{margin:0;font-size:22px;line-height:1.25}
+.hd p{margin:3px 0 0;font-size:12px;color:var(--muted)}
+.hd .acts{display:flex;gap:2px}
+.iconbtn{width:44px;height:44px;border-radius:12px;display:grid;place-items:center;font-size:17px;color:var(--muted)}
+.iconbtn:active{background:var(--line)}
+.card{background:var(--card);border-radius:18px;padding:16px;margin:0 20px 12px;border:1px solid var(--line)}
+.card.tap{cursor:pointer}
+.row{display:flex;align-items:center;gap:10px}
+.grow{flex:1;min-width:0}
+.muted{color:var(--muted)}
+.sm{font-size:12px}
+.xs{font-size:11px}
+.b{font-weight:600}
+.sec{display:flex;justify-content:space-between;align-items:baseline;padding:6px 20px 8px;font-size:12px;color:var(--muted)}
+.sec b{color:var(--ink);font-size:13px}
+.pill{display:inline-flex;align-items:center;gap:4px;border-radius:999px;padding:5px 10px;font-size:11px;background:var(--brand-soft);color:var(--brand)}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:44px;padding:0 18px;border-radius:999px;
+  background:var(--brand);color:#fff;font-weight:600;font-size:13px}
+.btn.ghost{background:var(--brand-soft);color:var(--brand)}
+.btn.line{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.btn.wide{width:100%}
+.chip{min-height:44px;padding:0 14px;border-radius:999px;border:1px solid var(--line);font-size:13px;display:inline-flex;align-items:center;gap:6px;background:var(--card)}
+.chip.on{background:var(--brand);border-color:var(--brand);color:#fff}
+.seg{display:flex;background:var(--line);border-radius:12px;padding:3px;gap:2px}
+.seg button{flex:1;min-height:44px;border-radius:10px;font-size:13px;font-weight:600;color:var(--muted);white-space:nowrap}
+.player .top .seg{flex:none}
+.seg button.on{background:var(--card);color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.12)}
+.opt{display:flex;align-items:center;gap:12px;min-height:52px;padding:8px 4px;border-bottom:1px solid var(--line);cursor:pointer}
+.opt:last-child{border-bottom:0}
+.opt .dot{width:20px;height:20px;border-radius:50%;border:2px solid var(--muted);flex:none;display:grid;place-items:center}
+.opt.on .dot{border-color:var(--brand)}
+.opt.on .dot::after{content:"";width:10px;height:10px;border-radius:50%;background:var(--brand)}
+.empty{margin:0 20px 12px;border:1px dashed var(--line);border-radius:18px;padding:22px 16px;text-align:center}
+.empty p{margin:0 0 12px;color:var(--muted);font-size:13px}
+.bar{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.bar i{display:block;height:100%;background:var(--brand)}
+.ring{width:62px;height:62px;border-radius:50%;flex:none;display:grid;place-items:center;
+  background:conic-gradient(var(--brand) 60%,var(--line) 0)}
+.ring span{width:48px;height:48px;border-radius:50%;background:var(--card);display:grid;place-items:center;font-size:12px;font-weight:700}
+.grad{background:linear-gradient(135deg,#6365DA,#9B7AE4);color:#fff;border:0}
+.grad .muted{color:rgba(255,255,255,.8)}
+.hscroll{display:flex;gap:12px;overflow-x:auto;padding:0 20px 4px}
+.hscroll::-webkit-scrollbar{display:none}
+.course{width:210px;flex:none}
+.kv{display:flex;justify-content:space-between;gap:10px;padding:9px 0;border-bottom:1px solid var(--line);font-size:13px}
+.kv:last-child{border-bottom:0}
+.badge{display:inline-block;font-size:10px;padding:2px 7px;border-radius:999px;background:var(--brand-soft);color:var(--brand)}
+.badge.warn{background:#FFF4E0;color:var(--warn)}
+.badge.ok{background:#E7F6EC;color:var(--ok)}
+.badge.gray{background:var(--line);color:var(--muted)}
+.fb{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px;margin:0 20px 10px}
+.fb .txt{font-size:13px;line-height:1.6;white-space:pre-wrap}
+textarea{width:100%;min-height:130px;border-radius:12px;border:1px solid var(--line);background:var(--card);
+  color:var(--ink);padding:12px;font:inherit;resize:vertical}
+input[type=text]{width:100%;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);
+  color:var(--ink);padding:0 12px;font:inherit}
+.banner{margin:0 20px 12px;border-radius:14px;padding:10px 12px;font-size:12px;background:#FFF4E0;color:var(--warn)}
+
+/* 播单卡 */
+.plcard{background:var(--card);border-radius:18px;padding:14px 12px 14px 16px;margin:0 20px 10px;border:1px solid var(--line);
+  display:flex;align-items:center;gap:10px;cursor:pointer}
+.plcard .play{width:48px;height:48px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;flex:none;font-size:18px}
+.plcard .kind{font-size:10px;padding:2px 7px;border-radius:999px;background:var(--brand-soft);color:var(--brand)}
+.plcard .kind.auto{background:#E7F6EC;color:var(--ok)}
+.plcard .kind.readonly{background:var(--line);color:var(--muted)}
+.plcard.on{border-color:var(--brand);box-shadow:0 0 0 2px var(--brand-soft)}
+.now{display:inline-block;font-size:10px;font-weight:500;padding:2px 7px;border-radius:999px;background:var(--brand);color:#fff;vertical-align:middle}
+
+/* 底栏 / 迷你条 */
+.tabbar{display:flex;background:var(--card);border-top:1px solid var(--line)}
+.tabbar button{flex:1;min-height:56px;font-size:11px;color:var(--muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px}
+.tabbar button.on{color:var(--brand);font-weight:600}
+.tabbar .ic{font-size:17px;line-height:1}
+.mini{display:flex;align-items:center;gap:4px;padding:8px 6px 8px 12px;background:var(--card);border-top:1px solid var(--line);cursor:pointer;position:relative;touch-action:none}
+.mini .pb{width:44px;height:44px;border-radius:50%;background:var(--brand);color:#fff;display:grid;place-items:center;flex:none;font-size:16px}
+.mini .mb{width:40px;height:40px;border-radius:50%;display:grid;place-items:center;flex:none;font-size:15px;color:var(--ink)}
+.swiping{transition:none!important}
+.mini.swiping::after,.page.player.swiping::after{content:attr(data-hint);position:absolute;top:50%;left:50%;
+  transform:translate(-50%,-50%);background:rgba(20,24,36,.92);color:#fff;border-radius:999px;padding:8px 16px;font-size:13px;z-index:6;pointer-events:none}
+
+/* 长按播放键：菜单跟着手指走 */
+.holdmenu{position:absolute;display:flex;gap:4px;padding:6px;border-radius:999px;background:rgba(24,30,46,.97);
+  box-shadow:0 12px 32px rgba(0,0,0,.45);z-index:9;pointer-events:none}
+.holdmenu i{width:48px;height:48px;border-radius:50%;display:grid;place-items:center;font-style:normal;font-size:14px;
+  color:#8A90A6;transition:transform .12s ease,background .12s ease,color .12s ease}
+.holdmenu i.on{background:#B9BDF0;color:#10121A;font-weight:700;transform:scale(1.2)}
+.holding{transform:scale(1.14);font-weight:700}
+
+/* 播放页 */
+.player{background:var(--p-bg);color:var(--p-ink);min-height:100%}
+.page.player{display:flex;flex-direction:column;height:100%;padding-bottom:0}
+.player .muted{color:var(--p-muted)}
+.player .top{display:flex;align-items:center;gap:6px;padding:10px 10px 0}
+.player .top .iconbtn{color:var(--p-muted)}
+.chapline{display:flex;align-items:center;gap:4px;margin:2px 16px 0;padding:8px 10px;border-radius:10px;background:rgba(185,189,240,.1);color:var(--p-accent);font-size:12px;cursor:pointer;min-height:40px}
+.scope{margin:6px 16px 0;font-size:11px;color:var(--p-muted)}
+.subbox{margin:10px 16px 6px;padding:16px 14px;border-radius:16px;background:var(--p-card);min-height:104px;flex:1 1 auto;overflow-y:auto;display:flex;flex-direction:column;justify-content:center;gap:6px}
+.subbox .en{font-size:var(--sub);line-height:1.45;font-weight:500}
+.subbox .zh{font-size:calc(var(--sub) - 3px);color:var(--p-muted)}
+.prog{margin:10px 16px 2px}
+.prog .track{height:6px;border-radius:3px;background:#2A2F42;position:relative;cursor:pointer}
+.prog .fill{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:var(--p-accent)}
+.prog .times{display:flex;justify-content:space-between;align-items:center;margin-top:6px;font-size:11px;color:var(--p-muted)}
+.transport{display:flex;align-items:center;justify-content:space-evenly;margin:8px 0 4px}
+.transport .side{width:64px;height:58px;border-radius:16px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:22px;color:var(--p-ink)}
+.transport .side:active{background:#22273A}
+.transport .tl{font-size:10px;color:var(--p-muted)}
+.transport .main{width:68px;height:68px;border-radius:50%;background:var(--p-accent);color:#10121A;display:grid;place-items:center;font-size:28px}
+.hintrow{display:flex;gap:8px;justify-content:center;flex-wrap:wrap;padding:2px 16px 10px}
+.hintrow .chip{min-height:44px;background:#1C2130;border-color:#2A3048;color:var(--p-accent);font-size:12px}
+.tools{display:flex;justify-content:space-evenly;padding:6px 8px 14px;gap:4px}
+.tool{min-width:60px;min-height:52px;border-radius:12px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font-size:11px;color:var(--p-muted)}
+.tool.on{color:var(--p-accent);background:rgba(185,189,240,.12)}
+.tool .ic{font-size:18px;line-height:1}
+.edgebar{margin:0 16px 10px;padding:10px 12px;border-radius:12px;background:#1C2130;font-size:12px;color:var(--p-ink)}
+.edgebar .row{margin-top:8px;gap:8px}
+.edgebar .btn{min-height:38px;flex:1;background:#2A3048;color:var(--p-ink);font-weight:500}
+.loadbar{margin:0 16px 10px;padding:10px 12px;border-radius:12px;background:#2A2418;color:#FFE0A3;font-size:12px}
+.loadbar .row{margin-top:8px;gap:8px}
+.loadbar .btn{min-height:38px;flex:1;background:#3A3220;color:#FFE0A3;font-weight:500}
+
+/* 弹层 */
+.mask{position:absolute;inset:0;background:rgba(8,10,16,.55);display:flex;align-items:flex-end;animation:fade .18s ease}
+.sheet{width:100%;max-height:78%;overflow-y:auto;background:#141824;color:var(--p-ink);border-radius:22px 22px 0 0;padding:14px 18px 22px;animation:up .26s cubic-bezier(.2,.8,.2,1)}
+.sheet.light{background:var(--card);color:var(--ink)}
+@keyframes up{from{transform:translateY(40px)}}
+.sheet h3{margin:4px 0 2px;font-size:18px}
+.sheet .sub{font-size:11px;color:var(--p-muted);margin-bottom:10px}
+.sheet.light .sub{color:var(--muted)}
+.grab{width:38px;height:4px;border-radius:2px;background:#3A4058;margin:0 auto 10px}
+.sheet.light .grab{background:var(--line)}
+.chap{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.chap .loop{width:44px;height:52px;border-radius:12px;background:#1C2130;display:grid;place-items:center;font-size:16px;color:var(--p-muted);flex:none}
+.chap .loop.on{background:#262C42;color:var(--p-accent)}
+.chap .body{flex:1;min-height:52px;border-radius:12px;background:#1A1F2D;padding:8px 10px;display:flex;align-items:center;gap:8px;cursor:pointer}
+.chap .body.on{background:#262C42}
+.chap .idx{width:22px;text-align:center;font-size:12px;color:var(--p-muted)}
+.chap .name{flex:1;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chap .rng{font-size:10px;color:var(--p-muted)}
+.qitem{display:flex;align-items:center;gap:10px;min-height:56px;padding:8px 10px;border-radius:12px;background:#1A1F2D;margin-bottom:8px;cursor:pointer}
+.qitem.on{background:#262C42}
+.qitem.done{opacity:.55}
+.qitem.skip{opacity:.45;background:#171A22}
+.qitem .n{width:20px;text-align:center;font-size:12px;color:var(--p-muted)}
+.qitem .st{font-size:10px;color:var(--p-muted);white-space:nowrap}
+.toast{position:absolute;left:16px;right:16px;bottom:86px;background:#22273A;color:#fff;border-radius:12px;padding:11px 14px;font-size:13px;animation:up .2s ease;z-index:5}
+.toast .row{margin-top:8px;gap:8px}
+.toast .btn{min-height:36px;flex:1;background:#333A52;font-weight:500}
+</style>
+</head>
+<body>
+
+<div class="side">
+  <div>
+    <span class="tag">一次性原型 · 勿合入</span>
+    <h1>Lingua 交互改版</h1>
+    <div class="sm muted">方案 B 单方案 + 本轮新决定。点手机里的控件即可操作。</div>
+  </div>
+
+  <div class="box">
+    <h2>跳到哪一屏</h2>
+    <div class="links" id="nav"></div>
+  </div>
+
+  <div class="box">
+    <h2>外观 · 网络 · 故障模拟</h2>
+    <div class="links">
+      <button data-act="theme" id="b-theme">深色</button>
+      <button data-act="font" id="b-font">字号：中</button>
+      <button data-act="empty" id="b-empty">空态示例：关</button>
+      <button data-act="net" id="b-net">网络：在线</button>
+      <button data-act="stall" id="b-stall">模拟加载慢：关</button>
+    </div>
+    <div class="xs muted" style="margin-top:8px">「模拟加载慢」打开后，播任何一条都会卡住，用来试跳过策略（原型里 3 秒 = 真机 10 秒）。</div>
+  </div>
+
+  <div class="box">
+    <h2>当前状态（每次操作后刷新）</h2>
+    <pre id="state"></pre>
+  </div>
+
+  <div class="box">
+    <h2>本轮（2026-12-10）</h2>
+    <div class="map">
+      <b>我的</b>：删掉「学习计划」「管理教材」，底部 tab 和播单页齿轮已经够用<br>
+      <b>播单 / 教材详情</b>：删掉「从学习进度继续播」「改从学习进度继续」「进度来源」这类说明，只留「播放全部」和每课的「第 N 句」<br>
+      <b>长按播放键</b>：按住 0.35 秒弹出「句 / 章 / 课」，菜单跟着手指走，焦点默认在当前项，左右拖换档，松手确认；拖回按钮上松手 = 不改<br>
+      <b>播放条手势</b>：整条都能滑（内容区 + 上一曲 / 播放 / 下一曲）；左右 = 上一曲 / 下一曲，上滑 = 打开播放页<br>
+      <b>页面转场</b>：tab 之间淡入淡出；二级页左右推拉；播放页从底部升起、返回时落回播放条
+    </div>
+  </div>
+
+  <div class="box">
+    <h2>怎么试手势</h2>
+    <div class="map">
+      在手机画面里<b>按住不放</b>再拖动：<br>
+      · 按住播放键 0.35 秒 → 菜单出现，左右拖，松手<br>
+      · 在播放条任意位置（按钮上也行）左右拖 → 切课<br>
+      · 在播放条任意位置往上拖 → 打开播放页
+    </div>
+  </div>
+
+  <div class="box">
+    <h2>之前已定</h2>
+    <div class="map">
+      <b>播单三类型</b>：最近播放 / 教材（只读、跟随更新）/ 自建<br>
+      <b>进度分份</b>：播单有自己的进度，和今日学习互不打扰<br>
+      <b>教材降级</b>：底部 4 个 tab，教材变成播单页里的只读卡<br>
+      <b>最近播放</b>：常驻顶部，可选范围，单条可删可撤销<br>
+      <b>播单卡</b>：点卡片展开，点播放键立即播<br>
+      <b>失效资源</b>：置灰保留，不参与自动推进<br>
+      <b>播不了就跳过</b>：确定性失效立即跳；加载慢超阈值跳下一条<br>
+      <b>最后一课</b>：不静默回绕，给「回到第一课 / 打开播放列表」<br>
+      <b>列表循环</b>：想要回绕就显式开这一档
+    </div>
+  </div>
+</div>
+
+<div class="phone">
+  <div class="screen">
+    <div class="pages" id="pages">
+      <div class="layer" id="cur"></div>
+      <div class="layer" id="old" style="display:none"></div>
+    </div>
+    <div id="under"></div>
+    <div id="over"></div>
+  </div>
+</div>
+
+<script>
+/* ============================ 数据（假数据，只为看界面） ============================ */
+const COURSES=[
+  {id:'nce1',title:'新概念英语 第一册',sub:'零基础 · 144 课',units:144,subs:120,update:true,offline:36,done:12},
+  {id:'cbe',title:'Coffee Break English',sub:'通勤口语 · 40 课',units:40,subs:40,update:false,offline:0,done:0}
+];
+const UNITS={
+  nce1:[
+    {id:'u006',t:'A Private Conversation',zh:'私人谈话',dur:'01:12'},
+    {id:'u007',t:'Are You a Teacher?',zh:'你是教师吗？',dur:'01:05'},
+    {id:'u008',t:"What's Your Job?",zh:'你做什么工作？',dur:'01:20'},
+    {id:'u009',t:'How Are You Today?',zh:'你今天好吗？',dur:'01:02'}
+  ],
+  cbe:[
+    {id:'c101',t:'Ordering Coffee',zh:'点咖啡',dur:'02:10'},
+    {id:'c102',t:'At the Airport',zh:'在机场',dur:'02:30'}
+  ]
+};
+const CH=[
+  {n:'问候与自我介绍',a:0,b:14,r:'00:00-01:12'},
+  {n:'询问职业',a:15,b:33,r:'01:13-02:30'},
+  {n:'约定时间',a:34,b:52,r:'02:31-03:48'},
+  {n:'告别与道谢',a:53,b:71,r:'03:49-05:02'},
+  {n:'复述与练习',a:72,b:95,r:'05:03-06:40'},
+  {n:'课后词汇',a:96,b:119,r:'06:41-08:15'}
+];
+const SENT={en:'Excuse me, is this seat taken?',zh:'对不起，这个座位有人吗？'};
+const LISTEN=[
+  {k:'order',n:'顺序播放',d:'播完进入队列下一条'},
+  {k:'list',n:'列表循环',d:'播完最后一条回到第一条'},
+  {k:'sentence',n:'单句循环',d:'反复听当前句'},
+  {k:'chapter',n:'章节循环',d:'按大章重复'},
+  {k:'pause',n:'逐句暂停',d:'每句播完停在本句开头，适合跟读'},
+  {k:'ab',n:'AB 复读',d:'自定义区间反复听'}
+];
+const GRAN=[{k:'sentence',n:'句'},{k:'chapter',n:'章'},{k:'lesson',n:'课'}];
+const SUBS=[{k:'both',n:'中英'},{k:'en',n:'只看英文'},{k:'zh',n:'只看中文'}];
+const RANGES=[{k:'yesterday',n:'昨日',d:'今天和昨天听过的',days:1},
+  {k:'3',n:'最近 3 天',d:'',days:3},{k:'7',n:'最近 7 天',d:'',days:7},
+  {k:'10',n:'最近 10 天',d:'',days:10},{k:'30',n:'最近 30 天',d:'',days:30},
+  {k:'all',n:'全部',d:'不限时间',days:9999}];
+/* 播放历史：最近播放的来源 */
+const HISTORY=[
+  {courseId:'nce1',unitId:'u006',at:'今天 19:40',days:0},
+  {courseId:'nce1',unitId:'u008',at:'昨天 21:10',days:1},
+  {courseId:'nce1',unitId:'u007',at:'12 月 7 日',days:2},
+  {courseId:'cbe',unitId:'c101',at:'12 月 5 日',days:4},
+  {courseId:'nce1',unitId:'u009',at:'11 月 20 日',days:19}
+];
+const PLAYLISTS=[
+  {id:'recent',kind:'recent',name:'最近播放'},
+  {id:'pl-nce1',kind:'course',name:'新概念英语 第一册',courseId:'nce1'},
+  {id:'pl-cbe',kind:'course',name:'Coffee Break English',courseId:'cbe'},
+  {id:'pl-commute',kind:'user',name:'通勤 20 分钟',
+    items:[{courseId:'nce1',unitId:'u006',seg:-1},{courseId:'nce1',unitId:'u008',seg:-1},
+      {courseId:'nce1',unitId:'u009',seg:-1},{courseId:'cbe',unitId:'c101',seg:-1}]}
+];
+/* 今天的清单 = 当天新排 + 之前没听完的（不堆积）；最后一项演示「失效资源」 */
+const TODAY=[
+  {stage:'复习 2',t:'A Private Conversation',courseId:'nce1',unitId:'u006',done:true,carry:false},
+  {stage:'新学',t:'Are You a Teacher?',courseId:'nce1',unitId:'u007',done:false,carry:false},
+  {stage:'复习 1',t:"What's Your Job?",courseId:'nce1',unitId:'u008',done:false,carry:false},
+  {stage:'复习 1',t:'A Private Conversation',courseId:'nce1',unitId:'u006',done:false,carry:true,from:'12 月 6 日'},
+  {stage:'新学',t:'How Are You Today?',courseId:'nce1',unitId:'u009',done:false,carry:true,from:'12 月 7 日',
+    invalid:'课程已移除'}
+];
+
+/* ============================ 状态 ============================ */
+const S={
+  tab:'home', stack:[], sheet:null, keepBar:false, toast:null, toastBtns:null,
+  playing:true, courseId:'nce1', unitId:'u006', seg:12, segCount:120, pos:42, dur:495,
+  gran:'sentence', listen:'order', repeat:3, speed:1.0, sleep:0, sub:'both',
+  theme:'light', font:1, emptyDemo:false, net:true,
+  stall:false, loadLeft:0, loading:false, manual:false, stallCount:0, boundary:false,
+  onboard:0, query:'', filter:'all', libScroll:0, splitMode:'time', splitMin:5, unitQuery:'',
+  intensive:false,
+  queue:[...TODAY], qIdx:1, queueSrc:'plan', queueLabel:'今日计划',
+  scope:'learn', scopeLabel:'今日学习',
+  progress:{
+    learn:{'nce1|u006':12,'nce1|u007':0,'nce1|u008':5,'nce1|u009':0,'cbe|c101':0},
+    'pl:pl-nce1':{'nce1|u006':3},
+    'pl:pl-cbe':{},
+    'pl:pl-commute':{'nce1|u006':40}
+  },
+  pl:'recent', range:'yesterday', recentHidden:[], undo:null,
+  fb:[
+    {id:'f1',text:'章节列表滑到最底下会自己弹回去，滑不动。',contact:'',ctx:true,status:'sent',time:'12 月 7 日 21:12'},
+    {id:'f2',text:'首页今日计划卡片点了没反应，只有点按钮才行。',contact:'',ctx:true,status:'pending',time:'今天 19:40'}
+  ],
+  fbEdit:null, fbText:'', fbContact:'', fbCtx:true
+};
+const FONT=['小','中','大'], FONTSIZE=['15px','17px','20px'];
+
+/* ============================ 工具 ============================ */
+const $=(s)=>document.querySelector(s);
+const esc=(s)=>String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+function topScreen(){return S.stack.length?S.stack[S.stack.length-1]:{id:S.tab};}
+function cur(){return topScreen().id;}
+function toast(msg,btns){S.toast=msg;S.toastBtns=btns||null;render();clearTimeout(toast.t);
+  toast.t=setTimeout(()=>{S.toast=null;S.toastBtns=null;render();},btns?6000:2200);}
+function go(id,opts={}){
+  if(id===cur())return;
+  S.stack.push({id,...opts.params});
+  S.sheet=null;
+  transition(opts.player?'player':'push');
+}
+function setTab(t){
+  if(S.stack.length===0&&S.tab===t)return;
+  S.stack=[];S.tab=t;S.sheet=null;
+  transition('tab');
+}
+function back(){
+  if(S.sheet){S.sheet=null;render();return;}
+  if(!S.stack.length){toast('原型里不退出 App（真实 App 这里是系统返回）');return;}
+  const from=cur();
+  S.stack.pop();
+  transition(from==='player'?'playerClose':'pop');
+}
+/* 转场：#cur 承载新页（带进场动画），#old 放旧页快照做退场，动画结束后清空 */
+function transition(kind){
+  const cur=$('#cur'),old=$('#old');
+  old.innerHTML=cur.innerHTML;
+  old.className='layer out-'+kind;
+  old.style.display='';
+  cur.className='layer';
+  void cur.offsetWidth;
+  cur.className='layer'+(kind==='pop'||kind==='playerClose'?'':' in-'+kind);
+  if(kind==='player')S.keepBar=true;
+  render();
+  clearTimeout(transition.t);
+  transition.t=setTimeout(()=>{
+    old.innerHTML='';old.className='layer';old.style.display='none';
+    S.keepBar=false;render();
+  },340);
+}
+function listenName(){const m=LISTEN.find(x=>x.k===S.listen);return m?m.n:'顺序播放';}
+function listenLabel(){
+  const base=listenName();
+  if((S.listen==='sentence'||S.listen==='chapter')&&S.repeat>0)return base+' ×'+S.repeat;
+  return base;
+}
+function subName(){return SUBS.find(x=>x.k===S.sub).n;}
+function granName(){return GRAN.find(g=>g.k===S.gran).n;}
+function curChapter(){return CH.find(c=>S.seg>=c.a&&S.seg<=c.b)||CH[0];}
+function setListen(k){
+  const prev=listenName();
+  S.listen=k;
+  if(k!==prev&&k!=='order')toast('已切到「'+listenName()+'」，自动关闭「'+prev+'」');
+  else render();
+}
+function pendingFb(){return S.fb.filter(f=>f.status==='pending').length;}
+function unitOf(courseId,unitId){return (UNITS[courseId]||[]).find(u=>u.id===unitId);}
+function key(courseId,unitId){return courseId+'|'+unitId;}
+function progOf(scope,k){return (S.progress[scope]||{})[k]||0;}
+function setProg(scope,k,v){(S.progress[scope]||(S.progress[scope]={}))[k]=v;}
+function scopeOf(plId){return plId==='recent'?'learn':'pl:'+plId;}
+function setSeg(n){S.seg=Math.max(0,n);setProg(S.scope,key(S.courseId,S.unitId),S.seg);}
+function subHtml(){
+  const en=S.sub==='zh'?'':'<div class="en">'+esc(SENT.en)+'</div>';
+  const zh=S.sub==='en'?'':'<div class="zh">'+esc(SENT.zh)+'</div>';
+  return en+zh;
+}
+function plItems(plId){
+  const pl=PLAYLISTS.find(p=>p.id===plId);
+  if(pl.kind==='recent'){
+    const r=RANGES.find(x=>x.k===S.range);
+    return HISTORY.filter(h=>h.days<=r.days&&!S.recentHidden.includes(key(h.courseId,h.unitId)))
+      .map(h=>({courseId:h.courseId,unitId:h.unitId,at:h.at}));
+  }
+  if(pl.kind==='course')return (UNITS[pl.courseId]||[]).map(u=>({courseId:pl.courseId,unitId:u.id}));
+  return pl.items;
+}
+function plStats(plId){
+  const pl=PLAYLISTS.find(p=>p.id===plId);
+  const items=plItems(plId);
+  const sc=scopeOf(plId);
+  const heard=items.filter(i=>progOf(sc,key(i.courseId,i.unitId))>0).length;
+  return {n:items.length,heard};
+}
+function plKindTag(pl){
+  if(pl.kind==='recent')return '<span class="kind auto">自动</span>';
+  if(pl.kind==='course')return '<span class="kind readonly">教材 · 只读</span>';
+  return '<span class="kind">自建</span>';
+}
+function rangeName(){return RANGES.find(r=>r.k===S.range).n;}
+function playingPlId(){return S.queueSrc.startsWith('pl:')?S.queueSrc.slice(3):null;}
+function nowTag(plId){return playingPlId()===plId?'<span class="now">正在播</span>':'';}
+
+/* ---------- 队列与播放 ---------- */
+function validIdx(from,dir){
+  let i=from+dir;
+  while(i>=0&&i<S.queue.length){
+    const it=S.queue[i];
+    if(!it.invalid&&!(S.queueSrc==='plan'&&it.done))return i;
+    i+=dir;
+  }
+  return -1;
+}
+function useQueue(items,src,label,idx){
+  S.queue=items;S.queueSrc=src;S.queueLabel=label;S.qIdx=idx;
+  const it=S.queue[idx];
+  S.courseId=it.courseId;S.unitId=it.unitId;
+  S.seg=progOf(S.scope,key(it.courseId,it.unitId));
+}
+function startPlay(manual){
+  const it=S.queue[S.qIdx];if(!it)return;
+  S.manual=!!manual;S.boundary=false;S.playing=true;
+  clearInterval(loadT);S.loading=false;S.loadLeft=0;
+  if(it.invalid){
+    toast('「'+it.t+'」已失效（'+it.invalid+'），已跳到下一条');
+    const n=validIdx(S.qIdx,1);
+    if(n<0){S.playing=false;S.boundary=true;render();return;}
+    S.qIdx=n;startPlay(false);return;
+  }
+  if(S.stall){
+    S.loading=true;S.loadLeft=3;
+    loadT=setInterval(()=>{
+      S.loadLeft--;
+      if(S.loadLeft<=0){clearInterval(loadT);S.loading=false;onStall();}
+      render();
+    },1000);
+  }
+  render();
+}
+function onStall(){
+  const it=S.queue[S.qIdx];
+  it.retry=true;S.stallCount++;
+  if(S.stallCount>=3){
+    S.playing=false;S.stallCount=0;
+    toast('连续 3 条都加载不出来，已停在「'+it.t+'」。先确认网络或把这几课缓存下来。');
+    return;
+  }
+  const n=validIdx(S.qIdx,1);
+  if(n<0){S.playing=false;S.boundary=true;render();return;}
+  toast('10 秒还没加载出来，先跳到下一条，「'+it.t+'」标为稍后重试');
+  S.qIdx=n;startPlay(false);
+}
+function qNext(){
+  const n=validIdx(S.qIdx,1);
+  if(n>=0){S.qIdx=n;startPlay(false);return;}
+  if(S.listen==='list'){
+    const f=validIdx(-1,1);
+    if(f>=0){S.qIdx=f;toast('列表循环：回到第一条');startPlay(false);return;}
+  }
+  S.boundary=true;S.playing=false;render();
+}
+function qPrev(){
+  const n=validIdx(S.qIdx,-1);
+  if(n>=0){S.qIdx=n;startPlay(false);return;}
+  S.boundary=true;render();
+}
+/* 播放键旁的上一首 / 下一首：按「切什么」的设置走 */
+function stepNext(){
+  if(S.gran==='sentence'){
+    if(S.seg>=S.segCount-1){toast('已经是最后一句');return;}
+    setSeg(S.seg+1);render();return;
+  }
+  if(S.gran==='chapter'){
+    const i=CH.findIndex(c=>S.seg>=c.a&&S.seg<=c.b);const n=CH[i+1];
+    if(!n){toast('已经是最后一章');return;}
+    setSeg(n.a);toast('跳到「'+n.n+'」');return;
+  }
+  qNext();
+}
+function stepPrev(){
+  if(S.gran==='sentence'){
+    if(S.seg<=0){toast('已经是第一句');return;}
+    setSeg(S.seg-1);render();return;
+  }
+  if(S.gran==='chapter'){
+    const i=CH.findIndex(c=>S.seg>=c.a&&S.seg<=c.b);const p=CH[i-1];
+    if(!p){toast('已经是第一章');return;}
+    setSeg(p.a);toast('跳到「'+p.n+'」');return;
+  }
+  qPrev();
+}
+function startToday(){
+  S.scope='learn';S.scopeLabel='今日学习';
+  useQueue([...TODAY],'plan','今日计划',Math.max(0,validIdx(-1,1)));
+  go('player',{player:true});
+  startPlay(false);
+}
+function playPlaylist(plId,idx){
+  const pl=PLAYLISTS.find(p=>p.id===plId);
+  const items=plItems(plId);
+  if(!items.length){toast('这个播单里还没有内容');return;}
+  S.scope=scopeOf(plId);
+  S.scopeLabel=plId==='recent'?'全局学习进度':'播单「'+pl.name+'」';
+  useQueue(items.map(i=>({courseId:i.courseId,unitId:i.unitId,
+    t:(unitOf(i.courseId,i.unitId)||{}).t||i.unitId,stage:i.at||''})),'pl:'+plId,pl.name,
+    Math.min(idx||0,items.length-1));
+  go('player',{player:true});
+  startPlay(false);
+}
+
+/* ============================ 各屏 ============================ */
+function home(){
+  const pending=S.queue.filter(x=>!x.done&&!x.invalid).length;
+  const carry=S.queue.filter(x=>x.carry&&!x.done).length;
+  const bad=S.queue.filter(x=>x.invalid).length;
+  const first=S.queue[S.qIdx]||S.queue[0];
+  return `
+  <div class="hd"><div class="t"><h2>晚上好，继续听一会儿</h2><p>12 月 9 日 · 星期三</p></div></div>
+  <div class="card"><div class="row">
+    <div class="ring"><span>18/30</span></div>
+    <div class="grow"><div class="b">再听 12 分钟达标</div>
+      <div class="row" style="margin-top:6px"><span class="pill">连续 5 天</span><span class="pill">已学 12 课</span></div></div>
+  </div></div>
+  <div class="card grad tap" data-act="play">
+    <div class="row"><span class="sm">今日计划</span><span class="grow"></span><span class="xs muted">${S.queue.filter(x=>x.done).length} / ${S.queue.length} 已完成</span></div>
+    <div style="font-size:20px;font-weight:700;margin:8px 0 10px">${pending} 项待听 · 约 ${pending*3} 分钟</div>
+    <div class="bar" style="background:rgba(255,255,255,.25)"><i style="width:${Math.round(S.queue.filter(x=>x.done).length/S.queue.length*100)}%;background:#fff"></i></div>
+    <div class="sm" style="margin-top:12px;line-height:1.9">
+      ${S.queue.slice(0,3).map(x=>`<div>${x.done?'✓ ':''}${x.stage} · ${esc(x.t)}</div>`).join('')}
+      ${S.queue.length>3?`<div class="xs muted">还有 ${S.queue.length-3} 项</div>`:''}
+    </div>
+    ${carry?`<div class="xs" style="margin-top:8px;color:#FFE0A3">其中 ${carry} 项是之前没听完的，已并入今天</div>`:''}
+    ${bad?`<div class="xs" style="margin-top:4px;color:#FFE0A3">${bad} 项已失效（课程被移除），不会自动播</div>`:''}
+    <div class="xs muted" style="margin-top:10px">
+      接着听：${first.stage} · ${esc(first.t)} · 第 ${progOf('learn',key(first.courseId,first.unitId))+1} 句</div>
+    <div class="row" style="margin-top:12px">
+      <span class="xs muted grow">计划开始于 2026-11-28 · 共 144 课</span>
+      <button class="btn" style="min-height:36px;padding:0 12px;background:rgba(255,255,255,.18);color:#fff;font-weight:500"
+        data-act="tab" data-arg="plan">计划详情 ›</button>
+    </div>
+  </div>
+  <div class="card tap" data-act="resume">
+    <div class="xs" style="color:var(--brand);font-weight:600">继续学习</div>
+    <div class="b" style="font-size:17px;margin-top:4px">A Private Conversation</div>
+    <div class="xs muted" style="margin-top:3px">新概念英语 第一册 · 第 6 课 · 第 ${progOf('learn','nce1|u006')+1} 句</div>
+  </div>
+  <div class="sec"><b>我的课程</b><span>2 门</span></div>
+  <div class="hscroll">
+    ${COURSES.map(c=>`<div class="card course tap" data-act="openpl" data-arg="pl-${c.id}">
+      <div class="b">${esc(c.title)}</div><div class="xs muted" style="margin:3px 0 10px">${esc(c.sub)}</div>
+      <div class="bar"><i style="width:${Math.round(c.done/c.units*100)}%"></i></div>
+      <div class="xs muted" style="margin-top:8px">已学 ${c.done} 课 · 离线 ${c.offline} 课</div></div>`).join('')}
+  </div>
+  <div class="xs muted" style="padding:14px 20px 0">零账号 · 数据只在你自己的设备和你家的资源站之间流动</div>`;
+}
+
+function playlist(){
+  if(S.emptyDemo)return `
+    <div class="hd"><div class="t"><h2>播单</h2><p>还没有播单</p></div>
+      <div class="acts"><button class="iconbtn" data-act="toast" data-arg="管理教材：导入 / 更新 / 缓存 / 移除">⚙</button></div></div>
+    <div class="empty"><p>把常听的几课攒成播单，通勤时一次点开</p>
+      <button class="btn" data-act="toast" data-arg="新建播单">新建播单</button></div>
+    <div class="sec"><b>教材</b><span>0 门</span></div>
+    <div class="empty"><p>导入课程包后，这里会自动出现对应的教材播单</p>
+      <button class="btn ghost" data-act="go" data-arg="manage">去管理教材</button></div>`;
+  const card=(pl)=>{
+    const st=plStats(pl.id);
+    const sub=pl.kind==='recent'?`${rangeName()} · ${st.n} 课`:`${st.n} 课 · 已听 ${st.heard}`;
+    return `<div class="plcard ${playingPlId()===pl.id?'on':''}" data-act="openpl" data-arg="${pl.id}" data-long="plmanage">
+      <div class="grow" style="min-width:0">
+        <div class="row" style="gap:6px"><span class="b">${esc(pl.name)}</span>${nowTag(pl.id)}</div>
+        <div class="xs muted" style="margin-top:4px">${sub}</div>
+      </div>
+      <button class="play" data-act="plplay" data-arg="${pl.id}">▶</button>
+    </div>`;
+  };
+  return `
+  <div class="hd"><div class="t"><h2>播单</h2></div>
+    <div class="acts">
+      <button class="iconbtn" data-act="go" data-arg="manage">⚙</button>
+      <button class="iconbtn" data-act="toast" data-arg="新建播单">＋</button>
+    </div></div>
+  <div class="sec"><b>最近播放</b><span>${plStats('recent').n} 课</span></div>
+  <div class="plcard ${playingPlId()==='recent'?'on':''}" data-act="openpl" data-arg="recent">
+    <div class="grow" style="min-width:0">
+      <div class="row" style="gap:6px"><span class="b">最近播放</span>${nowTag('recent')}</div>
+      <div class="xs muted" style="margin-top:4px">${rangeName()} · ${plStats('recent').n} 课</div>
+    </div>
+    <button class="chip" style="min-height:36px;padding:0 10px" data-act="sheet" data-arg="range">${rangeName()} ▾</button>
+    <button class="play" data-act="plplay" data-arg="recent">▶</button>
+  </div>
+  <div class="sec"><b>教材</b><span>${PLAYLISTS.filter(p=>p.kind==='course').length} 门</span></div>
+  ${PLAYLISTS.filter(p=>p.kind==='course').map(card).join('')}
+  <div class="sec"><b>我的播单</b><span>${PLAYLISTS.filter(p=>p.kind==='user').length} 个</span></div>
+  ${PLAYLISTS.filter(p=>p.kind==='user').map(card).join('')}`;
+}
+
+function plDetail(){
+  const pl=PLAYLISTS.find(p=>p.id===S.pl)||PLAYLISTS[0];
+  const sc=scopeOf(pl.id);
+  const items=plItems(pl.id);
+  let body='';
+  if(pl.kind==='course'){
+    const list=(UNITS[pl.courseId]||[]).filter(u=>{
+      if(S.unitQuery&&!(u.t+u.zh).toLowerCase().includes(S.unitQuery.toLowerCase()))return false;
+      if(S.filter==='heard')return progOf(sc,key(pl.courseId,u.id))>0;
+      if(S.filter==='unheard')return progOf(sc,key(pl.courseId,u.id))===0;
+      return true;
+    });
+    body=`
+    <div style="padding:0 20px 10px">
+      <input type="text" id="uq" value="${esc(S.unitQuery)}" placeholder="搜课名">
+    </div>
+    <div class="hscroll" style="padding-bottom:10px">
+      ${[['all','全部'],['unheard','没听过'],['heard','听过']].map(f=>
+        `<button class="chip ${S.filter===f[0]?'on':''}" data-act="ufilter" data-arg="${f[0]}">${f[1]}</button>`).join('')}
+    </div>
+    ${list.map(u=>{
+      const p=progOf(sc,key(pl.courseId,u.id));
+      return `<div class="card tap" data-act="unitplay" data-arg="${pl.courseId}|${u.id}" style="margin-bottom:8px">
+        <div class="row"><div class="grow"><div class="b">${esc(u.t)}</div>
+          <div class="xs muted">${esc(u.zh)} · ${u.dur}</div></div>
+          ${p?`<span class="xs muted">第 ${p+1} 句</span>`:''}</div>
+      </div>`;}).join('')||'<div class="empty"><p>没有匹配的课</p><button class="btn ghost" data-act="uclear">清空搜索</button></div>'}`;
+  }else if(pl.kind==='recent'){
+    body=`
+    <div class="row" style="padding:0 20px 10px;gap:8px">
+      <button class="chip" data-act="sheet" data-arg="range">范围：${rangeName()} ▾</button>
+      <span class="grow"></span>
+      <button class="btn line" style="min-height:36px;padding:0 12px" data-act="recentclear">清空</button>
+    </div>
+    ${items.map(i=>{
+      const u=unitOf(i.courseId,i.unitId)||{t:i.unitId,zh:'',dur:''};
+      const lp=progOf('learn',key(i.courseId,i.unitId));
+      return `<div class="card tap" data-act="unitplay" data-arg="${i.courseId}|${i.unitId}" style="margin-bottom:8px">
+        <div class="row"><div class="grow"><div class="b">${esc(u.t)}</div>
+          <div class="xs muted">${esc(u.zh)} · ${i.at}</div></div>
+          ${lp?`<span class="xs muted">第 ${lp+1} 句</span>`:''}
+          <button class="iconbtn" data-act="recenthide" data-arg="${key(i.courseId,i.unitId)}">✕</button></div>
+      </div>`;}).join('')||'<div class="empty"><p>这个范围内还没有播放记录</p><button class="btn ghost" data-act="sheet" data-arg="range">换个范围</button></div>'}`;
+  }else{
+    body=items.map((i,idx)=>{
+      const u=unitOf(i.courseId,i.unitId)||{t:i.unitId,zh:'',dur:''};
+      const p=progOf(sc,key(i.courseId,i.unitId));
+      return `<div class="card tap" data-act="plitem" data-arg="${idx}" style="margin-bottom:8px">
+        <div class="row"><div class="grow"><div class="b">${esc(u.t)}</div>
+          <div class="xs muted">${esc(u.zh)} · ${u.dur}</div></div>
+          ${p?`<span class="xs muted">第 ${p+1} 句</span>`:''}
+          <button class="iconbtn" data-act="plremove" data-arg="${idx}">✕</button></div>
+      </div>`;}).join('')||'<div class="empty"><p>这个播单空了</p><button class="btn ghost" data-act="toast" data-arg="从教材播单里挑几课加进来">加几课进来</button></div>';
+  }
+  return `
+  <div class="hd"><div class="t"><h2>${esc(pl.name)} ${nowTag(pl.id)}</h2>
+    <p>${items.length} 课</p></div>
+    <div class="acts"><button class="iconbtn" data-act="back">←</button></div></div>
+  <div style="padding:0 20px 12px"><button class="btn wide" data-act="plplay" data-arg="${pl.id}">▶ 播放全部</button></div>
+  ${body}`;
+}
+
+function manage(){
+  const list=COURSES.filter(c=>{
+    if(S.filter==='sub'&&!c.subs)return false;
+    if(S.filter==='whole'&&c.subs)return false;
+    if(S.filter==='update'&&!c.update)return false;
+    return !S.query||c.title.toLowerCase().includes(S.query.toLowerCase());
+  });
+  return `
+  <div class="hd"><div class="t"><h2>管理教材</h2><p>低频功能：导入 / 更新 / 缓存 / 移除</p></div>
+    <div class="acts"><button class="iconbtn" data-act="back">←</button></div></div>
+  <div style="padding:0 20px 10px">
+    <input id="q" value="${esc(S.query)}" placeholder="搜课程名"
+      style="width:100%;min-height:44px;border-radius:12px;border:1px solid var(--line);background:var(--card);color:var(--ink);padding:0 12px;font:inherit">
+  </div>
+  <div class="hscroll" style="padding-bottom:10px">
+    ${[['all','全部'],['sub','有字幕'],['whole','仅整课'],['update','有更新']].map(f=>
+      `<button class="chip ${S.filter===f[0]?'on':''}" data-act="filter" data-arg="${f[0]}">${f[1]}</button>`).join('')}
+  </div>
+  <div class="row" style="padding:0 20px 12px;gap:8px">
+    <button class="btn ghost" style="flex:1" data-act="toast" data-arg="导入：选本地课程包 / 从资源站导入">导入课程包</button>
+    <button class="btn ghost" style="flex:1" data-act="toast" data-arg="有 1 门课有新版本">检查更新</button>
+  </div>
+  ${list.length?list.map(c=>`
+    <div class="card tap" data-act="course" data-arg="${c.id}" data-long="manage">
+      <div class="row"><div class="grow"><div class="b">${esc(c.title)}</div>
+        <div class="xs muted" style="margin-top:2px">${esc(c.sub)} · 逐句 ${c.subs}</div></div>
+        ${c.update?'<span class="pill">有新版本</span>':''}</div>
+      <div class="bar" style="margin:12px 0 8px"><i style="width:${Math.round(c.done/c.units*100)}%"></i></div>
+      <div class="row xs muted"><span class="grow">已学 ${c.done} 课 · 离线 ${c.offline} 课</span><span>长按管理</span></div>
+    </div>`).join(''):'<div class="empty"><p>没有匹配的课程</p><button class="btn ghost" data-act="clearq">清空搜索</button></div>'}
+  <div class="sec"><b>需要处理</b><span>1 项</span></div>
+  <div class="card"><div class="row"><div class="grow"><div class="b">一个课程包解析失败</div>
+    <div class="xs muted">course.json 损坏 · 占用 12 MB · 列表里看不到它</div></div>
+    <button class="btn line" data-act="toast" data-arg="删除这个损坏的包">删除</button></div></div>
+  <div class="xs muted" style="padding:6px 20px 0">移除课程不可撤销；内置课程只是隐藏，需要在「我的 → 关于内容」里恢复。</div>`;
+}
+
+function plan(){
+  if(S.emptyDemo)return `
+    <div class="hd"><div class="t"><h2>计划</h2><p>还没有计划</p></div></div>
+    <div class="empty"><p>按 1/2/4/7/15 天的间隔，自动排好每天听什么</p>
+      <button class="btn" data-act="toast" data-arg="创建计划：选课程 → 每天新学几课 → 完成">制定学习计划</button></div>`;
+  const carry=S.queue.filter(x=>x.carry).length;
+  const bad=S.queue.filter(x=>x.invalid).length;
+  return `
+  <div class="hd"><div class="t"><h2>计划</h2><p>共 144 课 · 已完成 31 项</p></div>
+    <div class="acts"><button class="iconbtn" data-act="toast" data-arg="调整节奏：每天新学 / 每天最多 / 复习强度">✎</button></div></div>
+  <div class="card">
+    <div class="row"><div class="grow"><div class="b">今天 · ${S.queue.length} 项</div>
+    <div class="xs muted">已学完的项会留在列表里，不会重播</div></div>
+    <button class="btn" data-act="play">开始今日学习</button></div>
+    <div style="margin-top:10px">
+      ${S.queue.map((x,i)=>`<div class="opt" data-act="qjump" data-arg="${i}" style="${x.invalid?'opacity:.5':''}">
+        <div class="dot ${x.done?'on':''}"></div>
+        <div class="grow"><div class="sm b">${esc(x.t)}</div>
+        <div class="xs muted">${x.stage}${x.carry?' · 补 '+x.from+' 没听完的':''}</div></div>
+        ${x.invalid?'<span class="badge gray">已失效</span>':(x.done?'<span class="badge ok">已学习</span>':(i===S.qIdx?'<span class="badge">正在听</span>':''))}</div>`).join('')}
+    </div>
+    ${carry?`<div class="xs muted" style="margin-top:10px">其中 ${carry} 项是之前没听完的，已经并进今天，不会另外堆积。</div>`:''}
+    ${bad?`<div class="xs" style="margin-top:6px;color:var(--warn)">${bad} 项已失效（课程被移除），不会自动播。建议重新制定计划。</div>`:''}
+  </div>
+  <div class="sec"><b>接下来 7 天</b><span>点一天看安排</span></div>
+  <div class="hscroll">
+    ${['今天','10','11','12','13','14','15'].map((d,i)=>
+      `<button class="chip ${i===0?'on':''}" data-act="toast" data-arg="查看这一天的安排">${d}<span class="xs muted">${[5,3,2,5,2,1,3][i]} 项</span></button>`).join('')}
+  </div>
+  <div class="card" style="margin-top:12px"><div class="b" style="margin-bottom:6px">排程规则</div>
+    <div class="xs muted" style="line-height:1.9">
+      每学完一课，会在第 1 / 2 / 4 / 7 / 15 天各复习一次。<br>
+      没听完的项不会堆积：第二天的清单 = 前一天没听的 + 当天新排的。<br>
+      复习日期按首学日算，补听不会把后面的复习整体往后推。<br>
+      某天超过 12 项时，多出的部分顺延到次日。</div></div>`;
+}
+
+function profile(){
+  const pend=pendingFb();
+  return `
+  <div class="hd"><div class="t"><h2>我的</h2><p>零账号 · 本机 + 你自己的资源站</p></div></div>
+  <div class="card">
+    <div class="row" style="text-align:center">
+      <div class="grow"><div class="b" style="font-size:18px">5 天</div><div class="xs muted">连续</div></div>
+      <div class="grow"><div class="b" style="font-size:18px">21 天</div><div class="xs muted">累计</div></div>
+      <div class="grow"><div class="b" style="font-size:18px">14 时</div><div class="xs muted">总时长</div></div>
+    </div>
+    <div class="row" style="text-align:center;margin-top:14px">
+      <div class="grow"><div class="b" style="font-size:18px">12 课</div><div class="xs muted">已完成</div></div>
+      <div class="grow"><div class="b" style="font-size:18px">2 条</div><div class="xs muted">收藏</div></div>
+      <div class="grow"><div class="b" style="font-size:18px">36 课</div><div class="xs muted">离线</div></div>
+    </div>
+  </div>
+  <div class="sec"><b>更多</b></div>
+  <div class="card" style="padding:4px 16px">
+    <div class="opt" data-act="go" data-arg="settings"><div class="grow"><div class="sm b">设置</div>
+      <div class="xs muted">媒体键 · 显示 · 字号 · 隐私 · 资源站</div></div><span class="muted">›</span></div>
+    <div class="opt" data-act="go" data-arg="space"><div class="grow"><div class="sm b">空间</div>
+      <div class="xs muted">离线音频 · 课程包 · 临时文件</div></div><span class="muted">›</span></div>
+    <div class="opt" data-act="go" data-arg="feedback"><div class="grow"><div class="sm b">意见反馈</div>
+      <div class="xs muted">${pend?'有 '+pend+' 条存在本机，联网后自动提交':'遇到问题随时记一条'}</div></div>
+      ${pend?'<span class="badge warn">'+pend+' 待提交</span>':'<span class="muted">›</span>'}</div>
+    <div class="opt" data-act="toast" data-arg="检查更新：当前 1.5.12 (29)"><div class="grow"><div class="sm b">App 更新</div>
+      <div class="xs muted">当前 1.5.12 (29) · 点一下检查新版本</div></div><span class="muted">›</span></div>
+    <div class="opt" data-act="go" data-arg="about"><div class="grow"><div class="sm b">关于内容</div>
+      <div class="xs muted">课程包来源与版权 · 恢复内置课程</div></div><span class="muted">›</span></div>
+  </div>`;
+}
+
+function settings(){
+  return `
+  <div class="hd"><div class="t"><h2>设置</h2><p>播放行为与隐私</p></div>
+    <div class="acts"><button class="iconbtn" data-act="back">←</button></div></div>
+  <div class="card"><div class="b">播放</div>
+    <div class="xs muted" style="margin:3px 0 10px">耳机 / 锁屏的上一首、下一首默认切什么；播放页里随时可以改</div>
+    <div class="seg">${GRAN.map(g=>`<button class="${S.gran===g.k?'on':''}" data-act="gran" data-arg="${g.k}">${g.n}</button>`).join('')}</div>
+    <div class="kv" style="margin-top:12px"><span>字幕字号</span>
+      <span class="row" style="gap:6px">${FONT.map((f,i)=>`<button class="chip ${S.font===i?'on':''}" style="min-height:36px" data-act="font" data-arg="${i}">${f}</button>`).join('')}</span></div>
+    <div class="kv"><span>跟随系统深色</span>
+      <button class="chip ${S.theme==='dark'?'on':''}" style="min-height:36px" data-act="theme">${S.theme==='dark'?'开':'关'}</button></div>
+  </div>
+  <div class="card"><div class="b">锁屏与通知</div>
+    <div class="opt" data-act="toast" data-arg="锁屏显示：课程名 + 当前句"><div class="grow"><div class="sm">显示内容</div>
+      <div class="xs muted">课程名 + 当前句</div></div><span class="muted">›</span></div>
+    <div class="opt" data-act="toast" data-arg="蓝牙断开即暂停"><div class="grow"><div class="sm">蓝牙断开即暂停</div></div>
+      <span class="pill">开</span></div>
+  </div>
+  <div class="card"><div class="b">资源站 · 更新与日志</div>
+    <div class="kv"><span>地址</span><span class="muted">langsync.local:31366</span></div>
+    <div class="kv"><span>上次同步</span><span class="muted">今天 20:14</span></div>
+    <div class="kv"><span>当前版本</span><span class="muted">1.5.12 (29)</span></div>
+    <div class="row" style="gap:10px;margin-top:12px">
+      <button class="btn line" style="flex:1" data-act="toast" data-arg="检查更新：没连资源站时会提示先连">检查更新</button>
+      <button class="btn line" style="flex:1" data-act="toast" data-arg="上传日志：复现问题后点一下，会给一个 R 开头的编号">上传日志</button>
+    </div>
+    <div class="xs muted" style="margin-top:10px">复现问题后点「上传日志」，把提示的编号发给我们。</div>
+  </div>`;
+}
+
+function space(){
+  return `
+  <div class="hd"><div class="t"><h2>空间</h2><p>共 1.4 GB</p></div>
+    <div class="acts"><button class="iconbtn" data-act="back">←</button></div></div>
+  <div class="card">
+    <div class="kv"><span>离线音频</span><span class="muted">1.2 GB · 36 课</span></div>
+    <div class="kv"><span>课程包</span><span class="muted">180 MB · 2 门</span></div>
+    <div class="kv"><span>临时文件（下载中断）</span><span class="muted">24 MB</span></div>
+    <div class="xs muted" style="margin-top:10px">正在播放的课不会被清理。</div>
+    <button class="btn line wide" style="margin-top:12px" data-act="toast" data-arg="清空全部离线音频">清空离线音频</button>
+  </div>
+  <div class="card"><div class="b">按课程清理</div>
+    ${COURSES.map(c=>`<div class="opt" data-act="toast" data-arg="清理这门课的离线音频"><div class="grow">
+      <div class="sm">${esc(c.title)}</div><div class="xs muted">离线 ${c.offline} 课</div></div><span class="muted">清理</span></div>`).join('')}
+  </div>`;
+}
+
+function about(){
+  return `
+  <div class="hd"><div class="t"><h2>关于内容</h2><p>教材零加工 · 内容自备</p></div>
+    <div class="acts"><button class="iconbtn" data-act="back">←</button></div></div>
+  <div class="card">
+    <div class="kv"><span>当前课程</span><span class="muted">新概念英语 第一册</span></div>
+    <div class="kv"><span>课程包</span><span class="muted">data_courses_nce1.json</span></div>
+    <div class="kv"><span>单元数</span><span class="muted">144 课</span></div>
+    <div class="kv"><span>音频来源</span><span class="muted">课程包内地址</span></div>
+  </div>
+  <div class="card"><div class="b" style="margin-bottom:6px">工作方式</div>
+    <div class="xs muted" style="line-height:1.9">
+      App 不生产、不转换教材，只读取课程包。<br>
+      音频与字幕按课程包里的地址按需获取，原样缓存到本机。<br>
+      已缓存的课断网也能播。<br>
+      学习记录、收藏、播单留在本机，并同步到你自己的资源站。</div></div>
+  <div class="card"><div class="b" style="margin-bottom:6px">内置课程</div>
+    <div class="xs muted">内置课程被移除后只是隐藏，在这里可以恢复。</div>
+    <button class="btn line wide" style="margin-top:10px" data-act="toast" data-arg="恢复内置课程：新概念英语 第一册">恢复内置课程</button>
+  </div>`;
+}
+
+function feedback(){
+  const pend=pendingFb();
+  return `
+  <div class="hd"><div class="t"><h2>意见反馈</h2><p>共 ${S.fb.length} 条</p></div>
+    <div class="acts"><button class="iconbtn" data-act="back">←</button></div></div>
+  ${!S.net?`<div class="banner">当前没连上资源站 · 新写的反馈会先存在本机，联网后自动提交。</div>`:''}
+  <div style="padding:0 20px 12px"><button class="btn wide" data-act="fbnew">写一条反馈</button></div>
+  ${S.fb.length?S.fb.map(f=>`
+    <div class="fb" data-act="fbedit" data-arg="${f.id}">
+      <div class="row" style="margin-bottom:6px">
+        <span class="xs muted grow">${f.time}</span>
+        ${f.status==='sent'?'<span class="badge ok">已提交</span>':'<span class="badge warn">待提交</span>'}
+      </div>
+      <div class="txt">${esc(f.text)}</div>
+      <div class="xs muted" style="margin-top:8px">点开可以修改 · ${f.ctx?'附带诊断信息':'不带诊断信息'}</div>
+    </div>`).join(''):'<div class="empty"><p>还没写过反馈</p></div>'}`;
+}
+
+function fbEdit(){
+  const f=S.fb.find(x=>x.id===S.fbEdit);
+  const isNew=!f;
+  return `
+  <div class="hd"><div class="t"><h2>${isNew?'写反馈':'修改反馈'}</h2>
+    <p>${isNew?'想到什么写什么，不用组织语言':f.status==='sent'?'已提交，修改后会重新提交':'还没提交，修改后仍存在本机'}</p></div>
+    <div class="acts"><button class="iconbtn" data-act="back">←</button></div></div>
+  ${!S.net?`<div class="banner">当前没连上资源站 · 现在提交会先存在本机，联网后自动提交。</div>`:''}
+  <div style="padding:0 20px">
+    <textarea id="fbt" placeholder="哪里不好用、点了没反应、想要什么功能……">${esc(S.fbText)}</textarea>
+    <div class="xs muted" style="margin:10px 0 6px">怎么联系你（可不填）</div>
+    <input type="text" id="fbc" value="${esc(S.fbContact)}" placeholder="邮箱 / 微信号 / 手机号">
+    <div class="opt" style="margin-top:8px" data-act="fbctx">
+      <div class="dot ${S.fbCtx?'on':''}"></div>
+      <div class="grow"><div class="sm">附带诊断信息</div>
+      <div class="xs muted">版本 1.5.12 (29) · 当前页面 · 正在播的课 · 最近一次日志编号</div></div>
+    </div>
+    <div class="xs muted" style="margin-top:6px">反馈内容只发给你自己的资源站，不经过任何第三方。</div>
+    <div class="row" style="gap:10px;margin-top:16px">
+      <button class="btn line" style="flex:1" data-act="fbsave">存草稿</button>
+      <button class="btn" style="flex:1" data-act="fbsubmit">${S.net?'提交':'提交（会先存本机）'}</button>
+    </div>
+    ${isNew?'':`<button class="btn line wide" style="margin-top:10px;color:var(--danger)" data-act="fbdelete">删除这条反馈</button>`}
+  </div>`;
+}
+
+function onboarding(){
+  const step=S.onboard;
+  const dots=`<div class="row" style="justify-content:center;gap:6px;margin:18px 0 4px">
+    ${[0,1,2].map(i=>`<i style="width:${i===step?22:8}px;height:8px;border-radius:4px;background:${i===step?'var(--brand)':'var(--line)'}"></i>`).join('')}</div>`;
+  if(step===0)return `
+    <div style="padding:40px 24px 0"><h2 style="font-size:24px;margin:0">你的课程在哪？</h2>
+      <p class="sm muted" style="margin-top:8px">App 不带教材，只读你给的课程包。选一种方式开始。</p></div>
+    ${dots}
+    <div style="padding:14px 20px">
+      <div class="card tap" data-act="onb" data-arg="1"><div class="b">扫局域网资源站</div>
+        <div class="xs muted" style="margin-top:3px">电脑上跑着资源站时用这个，自动找到并连接</div></div>
+      <div class="card tap" data-act="onb" data-arg="1"><div class="b">选本地课程包</div>
+        <div class="xs muted" style="margin-top:3px">从手机里选一个课程包 zip 或 course.json</div></div>
+      <div class="card tap" data-act="onb" data-arg="2"><div class="b">先用示例课程</div>
+        <div class="xs muted" style="margin-top:3px">先看看怎么用，之后随时可以换</div></div>
+    </div>`;
+  if(step===1)return `
+    <div style="padding:40px 24px 0"><h2 style="font-size:24px;margin:0">找到 1 个资源站</h2>
+      <p class="sm muted" style="margin-top:8px">Lingua 资源中心 · langsync.local:31366</p></div>
+    ${dots}
+    <div style="padding:14px 20px">
+      ${COURSES.map(c=>`<div class="card tap" data-act="onb" data-arg="2"><div class="b">${esc(c.title)}</div>
+        <div class="xs muted" style="margin-top:3px">${esc(c.sub)}</div></div>`).join('')}
+      <button class="btn ghost wide" data-act="onb" data-arg="0">上一步</button>
+    </div>`;
+  return `
+    <div style="padding:40px 24px 0"><h2 style="font-size:24px;margin:0">可以开始听了</h2>
+      <p class="sm muted" style="margin-top:8px">已导入「新概念英语 第一册」，36 课已离线。</p></div>
+    ${dots}
+    <div style="padding:14px 20px">
+      <div class="card"><div class="b">两件小事</div>
+        <div class="xs muted" style="margin-top:6px;line-height:1.9">
+          · 通知权限等你第一次后台播放时再问，用来在锁屏控制播放。<br>
+          · 每门课在「播单」里都有自己的进度，和今日学习互不打扰。</div></div>
+      <button class="btn wide" data-act="onb" data-arg="3">开始听第一课</button>
+    </div>`;
+}
+
+/* ---------- 播放页 ---------- */
+function chapLine(){
+  const c=curChapter();
+  return `<div class="chapline" data-act="sheet" data-arg="chapters">
+    <span>${S.listen==='chapter'?'章节循环':'章节'} · ${esc(c.n)}</span><span class="grow"></span><span>▾</span></div>`;
+}
+function prog(){
+  const pct=Math.round(S.pos/S.dur*100);
+  return `<div class="prog"><div class="track" data-act="toast" data-arg="拖动进度（原型里不实现）">
+    <div class="fill" style="width:${pct}%"></div></div>
+    <div class="times"><span>0${Math.floor(S.pos/60)}:${String(S.pos%60).padStart(2,'0')}</span>
+      <button class="tool ${S.sleep?'on':''}" style="min-height:36px" data-act="sleep">
+        ${S.sleep?S.sleep+' 分钟后停':'定时'}</button>
+      <span>0${Math.floor(S.dur/60)}:${String(S.dur%60).padStart(2,'0')}</span></div></div>`;
+}
+function transport(){
+  const g=GRAN.find(x=>x.k===S.gran).n;
+  return `<div class="transport">
+    <button class="side" data-act="stepprev">⏮<span class="tl">上一${g}</span></button>
+    <button class="main" data-act="toggle" data-hold="gran">${S.playing?'❚❚':'▶'}</button>
+    <button class="side" data-act="stepnext">⏭<span class="tl">下一${g}</span></button></div>`;
+}
+function playerHead(){
+  const u=unitOf(S.courseId,S.unitId)||{t:S.unitId};
+  return `<div class="top">
+    <button class="iconbtn" data-act="back">←</button>
+    <div class="grow" style="min-width:0"><div class="b" style="font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(u.t)}</div>
+      <div class="xs muted">新概念英语 第一册 · 第 6 课</div></div>
+    <div class="seg" style="background:#1C2130;padding:2px">
+      <button class="${!S.intensive?'on':''}" style="min-height:32px;padding:0 10px;font-size:12px" data-act="inten" data-arg="0">听</button>
+      <button class="${S.intensive?'on':''}" style="min-height:32px;padding:0 10px;font-size:12px" data-act="inten" data-arg="1">精听</button>
+    </div></div>`;
+}
+function player(){
+  return `<div class="page player">${playerHead()}${chapLine()}
+    <div class="subbox">${subHtml()}</div>${prog()}
+    ${transport()}
+    ${S.loading?`<div class="loadbar">正在加载这一课… ${S.loadLeft} 秒（原型 3 秒 = 真机 10 秒）
+      ${S.manual?`<div class="row"><button class="btn" data-act="retry">重试</button><button class="btn" data-act="skipnow">跳过</button></div>`:''}
+    </div>`:''}
+    ${S.boundary?`<div class="edgebar">已经是${S.queueSrc==='plan'?'今天清单':'播单'}的最后一条
+      <div class="row"><button class="btn" data-act="wrapfirst">回到第一条</button><button class="btn" data-act="sheet" data-arg="queue">打开播放列表</button></div>
+    </div>`:''}
+    <div class="hintrow">
+      <button class="chip" data-act="sheet" data-arg="listen">听法：${listenLabel()}</button>
+    </div>
+    <div class="tools">
+      <button class="tool" data-act="sheet" data-arg="queue"><span class="ic">☰</span>队列 ${S.qIdx+1}/${S.queue.length}</button>
+      <button class="tool" data-act="sheet" data-arg="tools"><span class="ic">${S.speed}x</span>倍速</button>
+      <button class="tool" data-act="fav"><span class="ic">♡</span>收藏</button>
+      <button class="tool" data-act="sheet" data-arg="tools"><span class="ic">⋯</span>更多</button>
+    </div></div>`;
+}
+function intensive(){
+  return `<div class="page player">${playerHead()}${chapLine()}
+    <div class="subbox" style="min-height:190px">${subHtml()}
+      <div class="xs muted" style="margin-top:10px">精听 · 第 2 / 6 章</div></div>
+    <div class="status" style="margin:0 16px 10px;padding:8px 12px;border-radius:10px;background:#1C2130;font-size:12px;color:var(--p-muted)">${esc(curChapter().n)} · 15 句</div>
+    ${transport()}
+    <div class="tools">
+      <button class="tool" data-act="sheet" data-arg="listen"><span class="ic">◎</span>${listenName()}</button>
+      <button class="tool" data-act="sheet" data-arg="queue"><span class="ic">☰</span>队列</button>
+    </div></div>`;
+}
+
+/* ---------- 弹层 ---------- */
+function sheetListen(){
+  return `<div class="mask" data-act="close"><div class="sheet">
+    <div class="grab"></div><h3>听法</h3><div class="sub">一次只开一种。选新的会自动关掉旧的。</div>
+    ${LISTEN.map(m=>`<div class="opt ${S.listen===m.k?'on':''}" data-act="listen" data-arg="${m.k}">
+      <div class="dot"></div><div class="grow"><div class="sm b">${m.n}</div><div class="xs muted">${m.d}</div></div></div>`).join('')}
+    <div class="kv" style="margin-top:8px"><span>每${S.listen==='chapter'?'章':'句'}听几遍</span>
+      <span class="row" style="gap:6px">${[1,2,3,5].map(n=>`<button class="chip ${S.repeat===n?'on':''}" style="min-height:36px" data-act="repeat" data-arg="${n}">${n}</button>`).join('')}</span></div>
+    <div class="xs muted" style="margin-top:10px">${
+      S.listen==='order'?'顺序播放：播完自动进入队列下一条，到最后一条会停下并提示。':
+      S.listen==='list'?'列表循环：播完最后一条回到第一条。':
+      '开着循环时不会自动进入下一条，想继续就点队列里的下一条。'}</div>
+  </div></div>`;
+}
+function sheetChapters(){
+  const c=curChapter();
+  return `<div class="mask" data-act="close"><div class="sheet">
+    <div class="grab"></div><h3>章节</h3><div class="sub">共 ${CH.length} 章 · 点章节直接跳转 · 左侧按钮循环本章</div>
+    ${CH.map((x,i)=>{const on=x===c;const loop=on&&S.listen==='chapter';return `
+      <div class="chap">
+        <button class="loop ${loop?'on':''}" data-act="chaploop" data-arg="${i}">⟲</button>
+        <div class="body ${on?'on':''}" data-act="chappick" data-arg="${i}">
+          <div class="idx">${on?'▮▮':String(i+1).padStart(2,'0')}</div>
+          <div class="name">${esc(x.n)}</div><div class="rng">${x.r}</div></div>
+      </div>`}).join('')}
+    <button class="btn ghost wide" style="margin-top:6px;background:#1C2130;color:#B9BDF0" data-act="sheet" data-arg="split">章节拆分</button>
+  </div></div>`;
+}
+function sheetSplit(){
+  const est=Math.max(2,Math.round(8*5/S.splitMin));
+  return `<div class="mask" data-act="close"><div class="sheet">
+    <div class="grab"></div><h3>章节拆分</h3><div class="sub">只影响这台设备上的显示，不改课程包</div>
+    <div class="seg" style="background:#1C2130">
+      ${[['sentence','按句子'],['time','按时间'],['ai','智能']].map(m=>`<button class="${S.splitMode===m[0]?'on':''}"
+        style="background:${S.splitMode===m[0]?'#2A3048':'transparent'};color:${S.splitMode===m[0]?'#EDEFF5':'#8A90A6'}"
+        data-act="splitmode" data-arg="${m[0]}">${m[1]}</button>`).join('')}</div>
+    ${S.splitMode==='time'?`<div style="margin-top:14px"><div class="row"><span class="sm">每章时长</span><span class="grow"></span>
+      <span class="b">${S.splitMin} 分钟</span></div>
+      <input type="range" min="1" max="10" value="${S.splitMin}" id="splitmin" style="width:100%;margin-top:8px">
+      <div class="xs muted">预计 ${est} 章</div></div>`:
+      `<div class="xs muted" style="margin-top:14px">${S.splitMode==='sentence'?'每 4 句一章，预计 30 章':'用课程包里的章节标题，预计 6 章'}</div>`}
+    <div class="row" style="margin-top:16px;gap:10px">
+      <button class="btn line" style="flex:1;border-color:#2A3048;color:#EDEFF5" data-act="toast" data-arg="还原成课程包自带的章节">还原</button>
+      <button class="btn" style="flex:1" data-act="close">应用</button></div>
+  </div></div>`;
+}
+function sheetQueue(){
+  const bad=S.queue.filter(x=>x.invalid).length;
+  return `<div class="mask" data-act="close"><div class="sheet">
+    <div class="grab"></div><h3>播放列表</h3>
+    <div class="sub">${esc(S.queueLabel)} · ${S.queue.length} 条</div>
+    ${bad?`<div class="xs" style="color:#FFE0A3;margin-bottom:8px">${bad} 条已失效</div>`:''}
+    ${S.queue.map((x,i)=>`
+      <div class="qitem ${i===S.qIdx?'on':''} ${x.done?'done':''} ${x.invalid?'skip':''}" data-act="qjump" data-arg="${i}">
+        <div class="n">${i===S.qIdx?'▮▮':String(i+1).padStart(2,'0')}</div>
+        <div class="grow"><div class="sm b">${esc(x.t)}</div>
+          <div class="xs muted">${x.stage||''}${x.invalid?' · '+x.invalid:''}${x.retry?' · 稍后重试':''}</div></div>
+        <div class="st">${x.invalid?'已失效':(x.done?'已学':(i===S.qIdx?'正在听':'待听'))}</div>
+        ${x.done?'':`<button class="iconbtn" style="width:36px;height:36px;color:var(--p-muted)" data-act="qremove" data-arg="${i}">✕</button>`}
+      </div>`).join('')}
+    <button class="btn ghost wide" style="margin-top:6px;background:#1C2130;color:#B9BDF0"
+      data-act="toast" data-arg="从播单或教材里挑一课加到今天">＋ 加一课到今天</button>
+  </div></div>`;
+}
+function sheetTools(){
+  return `<div class="mask" data-act="close"><div class="sheet">
+    <div class="grab"></div><h3>更多</h3>
+    <div class="sm b" style="margin:8px 0 6px">倍速</div>
+    <div class="row" style="flex-wrap:wrap;gap:8px">
+      ${[0.75,1,1.25,1.5,2].map(v=>`<button class="chip ${S.speed===v?'on':''}" style="min-height:44px;background:#1C2130;border-color:#2A3048;color:#EDEFF5"
+        data-act="speed" data-arg="${v}">${v}x</button>`).join('')}</div>
+    <div class="opt" data-act="sub"><div class="grow"><div class="sm">字幕显示</div>
+      <div class="xs muted">${subName()} · 点一下切换</div></div><span class="muted">›</span></div>
+    <div class="opt" data-act="toast" data-arg="字幕偏移：每档 0.05 秒"><div class="grow"><div class="sm">字幕偏移</div>
+      <div class="xs muted">0.00 s</div></div><span class="muted">›</span></div>
+    <div class="opt" data-act="sleep"><div class="grow"><div class="sm">定时关闭</div>
+      <div class="xs muted">${S.sleep?S.sleep+' 分钟后停':'未设置'}</div></div><span class="muted">›</span></div>
+    <div class="opt" data-act="sheet" data-arg="queue"><div class="grow"><div class="sm">播放列表</div>
+      <div class="xs muted">${esc(S.queueLabel)} · ${S.queue.length} 条</div></div><span class="muted">›</span></div>
+    <div class="opt" data-act="toast" data-arg="播放设置（面板内，不跳全局设置）"><div class="grow"><div class="sm">播放设置</div>
+      <div class="xs muted">媒体键 · 锁屏显示 · 蓝牙</div></div><span class="muted">›</span></div>
+  </div></div>`;
+}
+function sheetRange(){
+  return `<div class="mask" data-act="close"><div class="sheet light">
+    <div class="grab"></div><h3>最近播放的范围</h3><div class="sub">只影响这个播单显示哪些课，不影响学习记录</div>
+    ${RANGES.map(r=>`<div class="opt ${S.range===r.k?'on':''}" data-act="range" data-arg="${r.k}">
+      <div class="dot"></div><div class="grow"><div class="sm b">${r.n}</div>
+      ${r.d?`<div class="xs muted">${r.d}</div>`:''}</div></div>`).join('')}
+  </div></div>`;
+}
+function sheetManage(){
+  const c=COURSES.find(x=>x.id===S.courseId)||COURSES[0];
+  return `<div class="mask" data-act="close"><div class="sheet light">
+    <div class="grab"></div><h3>${esc(c.title)}</h3><div class="sub">课程管理</div>
+    <div class="opt" data-act="toast" data-arg="用新的课程包 zip 只更新字幕"><div class="grow"><div class="sm b">更新字幕</div>
+      <div class="xs muted">只换字幕，不动进度和音频</div></div><span class="muted">›</span></div>
+    <div class="opt" data-act="toast" data-arg="把没离线的课都缓存下来"><div class="grow"><div class="sm b">缓存全部音频</div>
+      <div class="xs muted">已离线 ${c.offline} 课</div></div><span class="muted">›</span></div>
+    <div class="opt" data-act="toast" data-arg="从教材库移除（可撤销）"><div class="grow"><div class="sm b" style="color:var(--danger)">移除课程</div>
+      <div class="xs muted">收藏、播单、计划里的相关条目会一并清理</div></div><span class="muted">›</span></div>
+  </div></div>`;
+}
+function sheetPlManage(){
+  const pl=PLAYLISTS.find(p=>p.id===S.pl)||PLAYLISTS[0];
+  if(pl.kind==='course')return `<div class="mask" data-act="close"><div class="sheet light">
+    <div class="grab"></div><h3>${esc(pl.name)}</h3><div class="sub">教材播单 · 只读</div>
+    <div class="opt" data-act="toast" data-arg="从播单页隐藏这门课（课程包还在，随时可以恢复显示）"><div class="grow">
+      <div class="sm b">不再显示</div><div class="xs muted">课程包和缓存都不动</div></div><span class="muted">›</span></div>
+    <div class="opt" data-act="go" data-arg="manage"><div class="grow"><div class="sm b">管理教材</div>
+      <div class="xs muted">更新 / 缓存 / 移除</div></div><span class="muted">›</span></div>
+  </div></div>`;
+  if(pl.kind==='recent')return `<div class="mask" data-act="close"><div class="sheet light">
+    <div class="grab"></div><h3>最近播放</h3><div class="sub">自动生成 · 不可编辑</div>
+    <div class="opt" data-act="sheet" data-arg="range"><div class="grow"><div class="sm b">范围</div>
+      <div class="xs muted">当前：${rangeName()}</div></div><span class="muted">›</span></div>
+    <div class="opt" data-act="recentclear"><div class="grow"><div class="sm b" style="color:var(--danger)">清空最近播放</div>
+      <div class="xs muted">只清这个列表，不删学习记录</div></div><span class="muted">›</span></div>
+  </div></div>`;
+  return `<div class="mask" data-act="close"><div class="sheet light">
+    <div class="grab"></div><h3>${esc(pl.name)}</h3><div class="sub">自建播单</div>
+    <div class="opt" data-act="toast" data-arg="重命名这个播单"><div class="grow"><div class="sm b">重命名</div></div><span class="muted">›</span></div>
+    <div class="opt" data-act="toast" data-arg="置顶后永远排在最前面"><div class="grow"><div class="sm b">置顶</div></div><span class="muted">›</span></div>
+    <div class="opt" data-act="toast" data-arg="删除整个播单（不可撤销）"><div class="grow"><div class="sm b" style="color:var(--danger)">删除播单</div>
+      <div class="xs muted">播单里的进度也会一起删掉</div></div><span class="muted">›</span></div>
+  </div></div>`;
+}
+
+/* ============================ 渲染 ============================ */
+function pageHtml(){
+  const id=cur();
+  switch(id){
+    case 'home':return home();
+    case 'playlist':return playlist();
+    case 'pldetail':return plDetail();
+    case 'manage':return manage();
+    case 'plan':return plan();
+    case 'profile':return profile();
+    case 'settings':return settings();
+    case 'space':return space();
+    case 'about':return about();
+    case 'feedback':return feedback();
+    case 'fbedit':return fbEdit();
+    case 'onboarding':return onboarding();
+    case 'player':return S.intensive?intensive():player();
+  }
+  return '';
+}
+function isTab(id){return ['home','playlist','plan','profile'].includes(id);}
+let loadT=null;
+function render(){
+  document.documentElement.classList.toggle('dark',S.theme==='dark');
+  document.documentElement.style.setProperty('--sub',FONTSIZE[S.font]);
+  const id=cur();
+  $('#cur').innerHTML=`<div class="page">${pageHtml()}</div>`;
+
+  const tabs=[['home','今日','⌂'],['playlist','播单','♪'],['plan','计划','⟳'],['profile','我的','☺']];
+  // 迷你条在除播放页外的每一页都在；播放页升起的头 0.3 秒先留着，动画结束再撤
+  const showMini=id!=='player'||S.keepBar;
+  const curU=unitOf(S.courseId,S.unitId)||{t:S.unitId};
+  $('#under').innerHTML=(showMini||isTab(id))?`
+    ${showMini?`<div class="mini" data-act="openplayer"><div class="grow" style="min-width:0;padding-right:6px">
+      <div class="sm b" style="white-space:nowrap;overflow:hidden;text-overflow:ellipsis">${esc(curU.t)}</div>
+      <div class="xs muted">第 ${S.seg+1} 句 · ${listenLabel()}</div></div>
+      <button class="mb" data-act="stepprev">⏮</button>
+      <button class="pb" data-act="toggle" data-hold="gran">${S.playing?'❚❚':'▶'}</button>
+      <button class="mb" data-act="stepnext">⏭</button></div>`:''}
+    ${isTab(id)?`<div class="tabbar">${tabs.map(t=>`<button class="${S.tab===t[0]?'on':''}" data-act="tab" data-arg="${t[0]}">
+      <span class="ic">${t[2]}</span>${t[1]}</button>`).join('')}</div>`:''}`:'';
+
+  const sheets={listen:sheetListen,chapters:sheetChapters,split:sheetSplit,tools:sheetTools,
+    queue:sheetQueue,range:sheetRange,manage:sheetManage,plmanage:sheetPlManage};
+  $('#over').innerHTML=(S.sheet&&sheets[S.sheet]?sheets[S.sheet]():'')+
+    (S.toast?`<div class="toast">${esc(S.toast)}${S.toastBtns?
+      `<div class="row">${S.toastBtns.map(b=>`<button class="btn" data-act="${b[0]}">${b[1]}</button>`).join('')}</div>`:''}</div>`:'');
+
+  const navs=[['今日','home'],['播单','playlist'],['计划','plan'],['我的','profile'],
+    ['播单详情','pldetail'],['播放页','player'],['管理教材','manage'],['首次向导','onboarding'],
+    ['设置','settings'],['空间','space'],['意见反馈','feedback']];
+  $('#nav').innerHTML=navs.map(n=>`<button class="${id===n[1]?'on':''}" data-act="jump" data-arg="${n[1]}">${n[0]}</button>`).join('')
+    +`<button data-act="sheet" data-arg="queue">播放列表</button><button data-act="sheet" data-arg="chapters">章节列表</button>`;
+  $('#b-theme').textContent='深色：'+(S.theme==='dark'?'开':'关');
+  $('#b-font').textContent='字号：'+FONT[S.font];
+  $('#b-empty').textContent='空态示例：'+(S.emptyDemo?'开':'关');
+  $('#b-net').textContent='网络：'+(S.net?'在线':'离线');
+  $('#b-stall').textContent='模拟加载慢：'+(S.stall?'开':'关');
+  $('#state').textContent=[
+    '屏  幕  '+id+(S.intensive?' / 精听':''),
+    '切什么  '+granName()+'（'+S.gran+'）· 按钮按这个切；左右滑固定切曲',
+    '听  法  '+listenLabel()+'（'+S.listen+'）',
+    '字  幕  '+subName()+' · 倍速 '+S.speed+'x',
+    '定  时  '+(S.sleep?S.sleep+' 分钟':'关'),
+    '章  节  '+esc(curChapter().n)+' · 每章 '+S.splitMin+' 分钟',
+    '队  列  '+S.queueLabel+' '+(S.qIdx+1)+'/'+S.queue.length+
+      ' · 失效 '+S.queue.filter(x=>x.invalid).length,
+    '进度源  '+S.scopeLabel+'（'+S.scope+'）· 第 '+(S.seg+1)+' 句',
+    '播  单  '+S.pl+' · 范围 '+rangeName()+' · 已隐藏 '+S.recentHidden.length,
+    '反  馈  '+S.fb.length+' 条 · 待提交 '+pendingFb(),
+    '网  络  '+(S.net?'在线':'离线')+' · 加载慢模拟 '+(S.stall?'开':'关'),
+    '外  观  '+(S.theme==='dark'?'深色':'浅色')+' · 字号'+FONT[S.font]
+  ].join('\n');
+
+  const q=$('#q');if(q){q.oninput=(e)=>{S.query=e.target.value;render();const n=$('#q');n.focus();n.setSelectionRange(n.value.length,n.value.length);};}
+  const uq=$('#uq');if(uq){uq.oninput=(e)=>{S.unitQuery=e.target.value;render();const n=$('#uq');n.focus();n.setSelectionRange(n.value.length,n.value.length);};}
+  const sm=$('#splitmin');if(sm)sm.oninput=(e)=>{S.splitMin=+e.target.value;render();};
+  const t=$('#fbt');if(t)t.oninput=(e)=>{S.fbText=e.target.value;};
+  const c=$('#fbc');if(c)c.oninput=(e)=>{S.fbContact=e.target.value;};
+}
+
+/* ============================ 事件 ============================ */
+function fbSave(status){
+  const text=S.fbText.trim();
+  if(!text){toast('先写点内容再保存');return;}
+  const f=S.fb.find(x=>x.id===S.fbEdit);
+  if(f){f.text=text;f.contact=S.fbContact;f.ctx=S.fbCtx;f.status=status;f.time='刚刚';}
+  else S.fb.unshift({id:'f'+Date.now(),text,contact:S.fbContact,ctx:S.fbCtx,status,time:'刚刚'});
+  S.fbEdit=null;S.fbText='';S.fbContact='';
+  S.stack.pop();
+  transition('pop');
+  toast(status==='sent'?'已提交到你的资源站':(status==='pending'?'没连上资源站，已存在本机，联网后自动提交':'已存草稿'));
+}
+document.addEventListener('click',(e)=>{
+  const el=e.target.closest('[data-act]');if(!el)return;
+  if(swallowHost&&swallowHost.contains(e.target)){swallowHost=null;return;}
+  if(el.classList.contains('mask')&&e.target.closest('.sheet'))return;
+  const a=el.dataset.act,arg=el.dataset.arg;
+  switch(a){
+    case 'tab':setTab(arg);break;
+    case 'jump':{const isT=['home','playlist','plan','profile'].includes(arg);
+      S.stack=[];S.sheet=null;
+      if(isT){S.tab=arg;transition('tab');}else{S.stack.push({id:arg});transition('push');}
+      break;}
+    case 'go':go(arg);break;
+    case 'back':back();break;
+    case 'play':startToday();break;
+    case 'resume':S.scope='learn';S.scopeLabel='今日学习';
+      useQueue([{courseId:'nce1',unitId:'u006',t:'A Private Conversation',stage:'继续学习'}],'learn','继续学习',0);
+      go('player',{player:true});startPlay(false);break;
+    case 'openplayer':go('player',{player:true});break;
+    case 'toggle':S.playing=!S.playing;render();break;
+    case 'gran':S.gran=arg;render();break;
+    case 'grancycle':{const i=GRAN.findIndex(g=>g.k===S.gran);S.gran=GRAN[(i+1)%3].k;toast('上一首 / 下一首现在切「'+granName()+'」');break;}
+    case 'listen':setListen(arg);S.sheet=null;render();break;
+    case 'repeat':S.repeat=+arg;render();break;
+    case 'speed':S.speed=+arg;render();break;
+    case 'sub':{const i=SUBS.findIndex(x=>x.k===S.sub);S.sub=SUBS[(i+1)%SUBS.length].k;toast('字幕：'+subName());break;}
+    case 'sleep':S.sleep=S.sleep?0:20;toast(S.sleep?'20 分钟后停':'已取消定时');break;
+    case 'fav':toast('已收藏当前句');break;
+    case 'sheet':S.sheet=arg;render();break;
+    case 'close':S.sheet=null;render();break;
+    case 'chappick':{const c=CH[+arg];setSeg(c.a);S.sheet=null;toast('跳到「'+c.n+'」');break;}
+    case 'chaploop':{const c=CH[+arg];setSeg(c.a);S.listen=S.listen==='chapter'?'order':'chapter';
+      toast(S.listen==='chapter'?'循环「'+c.n+'」':'已关闭章节循环');break;}
+    case 'qnext':qNext();break;
+    case 'qprev':qPrev();break;
+    case 'stepnext':stepNext();break;
+    case 'stepprev':stepPrev();break;
+    case 'qjump':{S.sheet=null;S.qIdx=+arg;startPlay(true);break;}
+    case 'qremove':{S.queue.splice(+arg,1);if(S.qIdx>=S.queue.length)S.qIdx=Math.max(0,S.queue.length-1);
+      toast('已移出这次队列（来源本身不变）');break;}
+    case 'wrapfirst':{const f=validIdx(-1,1);S.boundary=false;
+      if(f>=0){S.qIdx=f;toast('回到第一条');startPlay(false);}break;}
+    case 'retry':startPlay(true);break;
+    case 'skipnow':{clearInterval(loadT);S.loading=false;const n=validIdx(S.qIdx,1);
+      if(n>=0){S.qIdx=n;startPlay(false);}else{S.boundary=true;render();}break;}
+    case 'openpl':{S.pl=arg;S.unitQuery='';S.filter='all';go('pldetail');break;}
+    case 'plplay':playPlaylist(arg,0);break;
+    case 'plitem':playPlaylist(S.pl,+arg);break;
+    case 'unitplay':{const [cid,uid]=arg.split('|');const items=plItems(S.pl);
+      const idx=items.findIndex(i=>i.courseId===cid&&i.unitId===uid);
+      playPlaylist(S.pl,Math.max(0,idx));break;}
+    case 'plremove':{const pl=PLAYLISTS.find(p=>p.id===S.pl);pl.items.splice(+arg,1);toast('已从播单移除');break;}
+    case 'ufilter':S.filter=arg;render();break;
+    case 'uclear':S.unitQuery='';S.filter='all';render();break;
+    case 'range':S.range=arg;S.sheet=null;toast('最近播放范围：'+rangeName());break;
+    case 'recenthide':{S.recentHidden.push(arg);
+      toast('已从最近播放隐藏（学习记录不动）',[['undo','撤销']]);break;}
+    case 'recentclear':{S.undo=[...S.recentHidden];S.recentHidden=HISTORY.map(h=>key(h.courseId,h.unitId));
+      S.sheet=null;toast('已清空最近播放',[['undo','撤销']]);break;}
+    case 'undo':{if(S.undo){S.recentHidden=S.undo;S.undo=null;}else S.recentHidden.pop();
+      toast('已恢复');break;}
+    case 'splitmode':S.splitMode=arg;render();break;
+    case 'filter':S.filter=arg;render();break;
+    case 'clearq':S.query='';S.filter='all';render();break;
+    case 'course':S.courseId=arg;toast('已翻到这门课 · 搜索词/筛选保持不变');break;
+    case 'inten':S.intensive=arg==='1';render();break;
+    case 'theme':S.theme=S.theme==='dark'?'light':'dark';render();break;
+    case 'font':S.font=arg!==undefined?+arg:(S.font+1)%3;render();break;
+    case 'empty':S.emptyDemo=!S.emptyDemo;render();break;
+    case 'stall':S.stall=!S.stall;S.stallCount=0;
+      toast(S.stall?'已打开：现在播任何一条都会卡住 3 秒':'已关闭模拟');break;
+    case 'net':{
+      S.net=!S.net;
+      if(S.net){
+        const n=S.fb.filter(f=>f.status==='pending').length;
+        S.fb.forEach(f=>{if(f.status==='pending')f.status='sent';});
+        toast(n?'已联网，'+n+' 条反馈已自动提交':'已联网');
+      }else toast('已断网：新写的反馈会先存在本机');
+      break;}
+    case 'onb':{const n=+arg;
+      if(n===3){S.onboard=0;S.stack=[];S.tab='home';transition('tab');}
+      else{S.onboard=n;transition('push');}
+      break;}
+    case 'fbnew':S.fbEdit='new';S.fbText='';S.fbContact='';S.fbCtx=true;
+      S.stack.push({id:'fbedit'});transition('push');break;
+    case 'fbedit':{const f=S.fb.find(x=>x.id===arg);S.fbEdit=arg;S.fbText=f.text;S.fbContact=f.contact;S.fbCtx=f.ctx;
+      S.stack.push({id:'fbedit'});transition('push');break;}
+    case 'fbctx':S.fbCtx=!S.fbCtx;render();break;
+    case 'fbsave':fbSave(S.fbEdit==='new'?'draft':(S.fb.find(x=>x.id===S.fbEdit)?.status||'draft'));break;
+    case 'fbsubmit':fbSave(S.net?'sent':'pending');break;
+    case 'fbdelete':S.fb=S.fb.filter(x=>x.id!==S.fbEdit);S.fbEdit=null;S.stack.pop();
+      transition('pop');toast('已删除');break;
+    case 'toast':toast(arg);break;
+  }
+});
+/* 长按 → 管理面板 */
+let lp=null;
+document.addEventListener('pointerdown',(e)=>{
+  const el=e.target.closest('[data-long]');if(!el)return;
+  lp=setTimeout(()=>{
+    if(el.dataset.long==='plmanage'){S.pl=el.dataset.arg;S.sheet='plmanage';}
+    else{S.courseId=el.dataset.arg;S.sheet='manage';}
+    render();
+  },480);
+});
+['pointerup','pointerleave','pointercancel'].forEach(ev=>document.addEventListener(ev,()=>clearTimeout(lp)));
+
+/* ---------- 长按播放键：菜单跟着手指走，左右拖动换档，松手确认 ---------- */
+let hold=null;
+const HOLD_STEP=52;
+function openHold(){
+  const r=hold.btn.getBoundingClientRect(),s=$('.screen').getBoundingClientRect();
+  hold.open=true;hold.idx0=hold.idx;
+  $('#over').insertAdjacentHTML('beforeend',
+    `<div class="holdmenu" id="holdmenu">${GRAN.map(g=>`<i>${g.n}</i>`).join('')}</div>`);
+  const m=$('#holdmenu');
+  m.style.left=(r.left-s.left+r.width/2-m.offsetWidth/2)+'px';
+  m.style.top=(r.top-s.top-m.offsetHeight-12)+'px';
+  hold.btn.classList.add('holding');
+  paintHold();
+}
+function paintHold(){
+  const m=$('#holdmenu');if(!m)return;
+  m.querySelectorAll('i').forEach((n,i)=>n.classList.toggle('on',i===hold.idx));
+  m.style.transform='translateX('+Math.max(-16,Math.min(16,hold.dx*0.3))+'px)';
+  hold.btn.textContent=GRAN[hold.idx].n;
+}
+function endHold(e){
+  if(!hold)return;
+  const h=hold;hold=null;
+  if(h.timer)clearTimeout(h.timer);
+  const m=$('#holdmenu');if(m)m.remove();
+  h.btn.classList.remove('holding');
+  if(!h.open)return;
+  swallowHost=h.btn;setTimeout(()=>{swallowHost=null;},300);
+  const r=h.btn.getBoundingClientRect();
+  const inside=!!e&&e.clientX>=r.left&&e.clientX<=r.right&&e.clientY>=r.top&&e.clientY<=r.bottom;
+  if(!inside)S.gran=GRAN[h.idx].k;
+  render();
+}
+document.addEventListener('pointerdown',(e)=>{
+  const btn=e.target.closest('[data-hold]');if(!btn)return;
+  const idx=GRAN.findIndex(g=>g.k===S.gran);
+  hold={btn,x:e.clientX,y:e.clientY,dx:0,idx,idx0:idx,open:false,timer:setTimeout(openHold,350)};
+});
+document.addEventListener('pointermove',(e)=>{
+  if(!hold)return;
+  hold.dx=e.clientX-hold.x;
+  if(!hold.open){
+    if(Math.abs(hold.dx)>10||Math.abs(e.clientY-hold.y)>10){clearTimeout(hold.timer);hold.timer=null;}
+    return;
+  }
+  hold.idx=Math.max(0,Math.min(GRAN.length-1,hold.idx0+Math.round(hold.dx/HOLD_STEP)));
+  paintHold();
+});
+document.addEventListener('pointerup',endHold);
+document.addEventListener('pointercancel',endHold);
+
+/* ---------- 播放条整条都能滑：左右 = 上一曲 / 下一曲，上滑 = 打开播放页 ---------- */
+let sw=null,swallowHost=null;
+document.addEventListener('pointerdown',(e)=>{
+  if(e.target.closest('input,textarea,.mask,.sheet'))return;
+  const mini=e.target.closest('.mini');
+  if(!mini&&e.target.closest('button,.hscroll'))return;
+  const host=mini||e.target.closest('.subbox');
+  if(!host)return;
+  sw={host,mini:!!mini,x:e.clientX,y:e.clientY,dx:0,dy:0,axis:null,active:false};
+});
+document.addEventListener('pointermove',(e)=>{
+  if(!sw||(hold&&hold.open))return;
+  const dx=e.clientX-sw.x,dy=e.clientY-sw.y;
+  if(!sw.active){
+    if(Math.abs(dx)<12&&Math.abs(dy)<12)return;
+    if(Math.abs(dy)>Math.abs(dx)){
+      if(!sw.mini){sw=null;return;}
+      sw.axis='y';
+    }else sw.axis='x';
+    sw.active=true;sw.host.classList.add('swiping');
+  }
+  if(sw.axis==='x'){
+    sw.dx=dx;
+    sw.host.style.transform='translateX('+Math.max(-90,Math.min(90,dx*0.55))+'px)';
+    sw.host.dataset.hint=dx<0?'下一曲 ›':'‹ 上一曲';
+  }else{
+    sw.dy=dy;
+    sw.host.style.transform='translateY('+Math.max(-64,Math.min(0,dy*0.6))+'px)';
+    sw.host.dataset.hint='打开播放页';
+  }
+});
+function endSwipe(){
+  if(!sw)return;
+  const s=sw;sw=null;
+  s.host.style.transform='';s.host.classList.remove('swiping');s.host.dataset.hint='';
+  if(!s.active)return;
+  swallowHost=s.host;setTimeout(()=>{swallowHost=null;},300);
+  if(s.axis==='y'){if(s.dy<=-40)go('player',{player:true});return;}
+  if(s.dx<=-60)qNext();else if(s.dx>=60)qPrev();
+}
+document.addEventListener('pointerup',endSwipe);
+document.addEventListener('pointercancel',endSwipe);
+render();
+</script>
+</body>
+</html>

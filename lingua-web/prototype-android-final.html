@@ -1,0 +1,591 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lingua · 收敛方案原型（A 外壳 + B 播放页）</title>
+<link rel="icon" href="data:,">
+<!--
+  PROTOTYPE — THROWAWAY · 一次性高保真原型，验证完即删除，不进生产包 / 不被 SW 缓存。
+  收敛后的方案：A 卡片流作外壳，B 暗色沉浸作播放页；移除跟读；打卡移到「我的」做 GitHub 式贡献格。
+  锁屏 / 通知栏一律用系统标准接口（MediaSession + MediaStyle），本文件里 media 屏只是 SystemUI 效果示意，不是自绘 UI。
+  ?screen=home|library|playlist|profile|settings|player|media 可直达；右上切换条或 ← → 切屏。
+-->
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  color:#1b1e26;-webkit-font-smoothing:antialiased;background:#eceef4;
+  background-image:radial-gradient(1100px 620px at 72% 8%,#fff 0%,rgba(255,255,255,0) 70%),radial-gradient(760px 520px at 12% 92%,#e3e7f7 0%,rgba(227,231,247,0) 72%)}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+svg{display:block}
+.stage{min-height:100vh;display:grid;grid-template-columns:352px 1fr;gap:56px;align-items:center;justify-items:center;padding:44px 56px}
+.brief{width:100%;max-width:352px}
+.b-tag{display:inline-flex;align-items:center;gap:7px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;color:#5c6274;background:#fff;border:1px solid #dfe2ec;border-radius:999px;padding:7px 12px}
+.b-tag i{width:6px;height:6px;border-radius:50%;background:#6a6ce0;display:block}
+.brief h1{font-size:25px;line-height:1.36;letter-spacing:-.02em;margin:20px 0 8px;font-weight:650}
+.brief>p{font-size:12.5px;line-height:1.75;color:#6b7182;margin:0 0 18px}
+.b-card{background:#fff;border:1px solid #e3e6ef;border-radius:20px;padding:18px 20px;box-shadow:0 12px 34px rgba(30,38,70,.06)}
+.b-card h2{font-size:14px;margin:0 0 12px;font-weight:650}
+.b-req{list-style:none;padding:0;margin:0}
+.b-req li{font-size:11.5px;line-height:1.6;color:#404656;padding:7px 0 7px 18px;position:relative;border-top:1px solid #f0f1f6}
+.b-req li:first-child{border-top:0}
+.b-req li::before{content:"";position:absolute;left:2px;top:14px;width:6px;height:6px;border-radius:2px;background:#8f92e8}
+.b-api{margin-top:14px;border-top:1px solid #eceef4;padding-top:12px;font-size:11px;line-height:1.85;color:#6f7488}
+.b-api b{color:#3d4252;font-weight:600}
+.b-api code{font-size:10px;background:#f4f5fa;border-radius:5px;padding:2px 5px;color:#4f56a8}
+.b-warn{margin-top:12px;background:#fff6ed;border:1px solid #f4ddbd;border-radius:12px;padding:11px 12px;font-size:11px;line-height:1.7;color:#8a6537}
+.b-warn b{color:#7a5322}
+.b-screens{margin-top:18px}
+.b-screens .bs-h{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8a8fa1;margin-bottom:9px}
+.b-screens .bs-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:7px}
+.b-screens button{text-align:left;border:1px solid #dfe2ec;background:#fff;border-radius:11px;padding:9px 10px;font-size:10px;color:#6b7182}
+.b-screens button b{display:block;font-size:11.5px;color:#262b38;margin-bottom:2px;font-weight:600}
+.b-screens button.on{border-color:#6a6ce0;background:#f1f1ff}
+.b-screens button.on b{color:#4c4ec4}
+.b-foot{margin-top:14px;font-size:10.5px;line-height:1.75;color:#858b9c}
+
+.device{width:412px;height:868px;border-radius:48px;background:#101218;padding:9px;flex:none;box-shadow:0 44px 96px rgba(24,30,55,.26),0 8px 22px rgba(20,24,40,.14),inset 0 0 0 1px #2c303b}
+.screen{position:relative;width:100%;height:100%;border-radius:40px;overflow:hidden;display:flex;flex-direction:column;background:#f5f4ff}
+.statusbar{height:36px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 24px;font-size:12px;font-weight:650;z-index:5;color:#262a3a}
+.statusbar .sb-icons{display:flex;align-items:center;gap:6px}
+.statusbar svg{width:14px;height:14px}
+.gesture{position:absolute;bottom:9px;left:50%;transform:translateX(-50%);width:112px;height:4px;border-radius:4px;background:#2b2f3d;opacity:.28;z-index:6}
+body[data-view="player"] .screen{background:#0b0f17}
+body[data-view="player"] .statusbar{color:#e8ecfa}
+body[data-view="player"] .gesture{background:#fff;opacity:.4}
+body[data-view="media"] .screen{background:#e9ebef}
+@media(max-height:960px){.device{transform:scale(.9)}}
+@media(max-height:840px){.device{transform:scale(.78)}}
+@media(max-width:1020px){.stage{grid-template-columns:1fr;gap:24px;padding:28px}.brief{max-width:520px;order:2}}
+
+.scr{flex:1;min-height:0;display:none;flex-direction:column;overflow:auto;scrollbar-width:none;position:relative}
+.scr::-webkit-scrollbar{display:none}
+.scr.on{display:flex;animation:fade .3s ease both}
+@keyframes fade{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.switcher{position:fixed;top:24px;right:32px;z-index:50;display:flex;align-items:center;gap:4px;background:#141821;color:#fff;border-radius:999px;padding:6px;box-shadow:0 14px 38px rgba(12,16,28,.34);border:1px solid #343b4d}
+.switcher button{width:34px;height:34px;border-radius:50%;font-size:19px;color:#c9cfdf;display:grid;place-items:center}
+.switcher button:hover{background:#2a3244;color:#fff}
+.sw-label{min-width:220px;text-align:center;display:flex;align-items:center;justify-content:center;gap:9px}
+.sw-label b{font-size:11px;letter-spacing:.1em;background:#6a6ce0;border-radius:6px;padding:3px 7px}
+.sw-label span{font-size:12px;font-weight:600}
+
+/* ---------- A 卡片流外壳 ---------- */
+.a{background:linear-gradient(168deg,#f8f5ff 0%,#f1f4ff 46%,#eef2ff 100%);color:#22253a;padding:8px 20px 0}
+.a-head{display:flex;align-items:flex-start;justify-content:space-between;padding:14px 4px 20px}
+.a-day{font-size:11.5px;letter-spacing:.1em;color:#7b7fa5;text-transform:uppercase;margin-bottom:8px}
+.a-head h1{font-size:26px;line-height:1.32;letter-spacing:-.025em;margin:0;font-weight:680}
+.a-avatar{width:39px;height:39px;border-radius:50%;background:linear-gradient(140deg,#7b7ce6,#a98be8);color:#fff;display:grid;place-items:center;font-size:15px;font-weight:700;box-shadow:0 6px 16px rgba(110,105,220,.3)}
+.a-goal{background:#fff;border-radius:26px;padding:18px;display:flex;align-items:center;gap:18px;box-shadow:0 12px 30px rgba(80,86,150,.09)}
+.a-ring{width:86px;height:86px;flex:none;position:relative}
+.a-ring svg{width:86px;height:86px;transform:rotate(-90deg)}
+.a-ring .track{fill:none;stroke:#ececfb;stroke-width:8}
+.a-ring .fill{fill:none;stroke:url(#ag);stroke-width:8;stroke-linecap:round;stroke-dasharray:226;stroke-dashoffset:52}
+.a-ring .txt{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.a-ring .txt b{font-size:23px;line-height:1;letter-spacing:-.03em}
+.a-ring .txt span{font-size:10px;color:#8a8fa8;margin-top:3px}
+.a-pill{display:inline-block;font-size:10.5px;font-weight:650;color:#4d53c4;background:#eeeefe;border-radius:999px;padding:5px 10px}
+.a-goal h3{font-size:15px;margin:9px 0 4px;font-weight:650}
+.a-goal p{font-size:11px;line-height:1.6;color:#8b90a5;margin:0}
+.a-continue{background:#fff;border-radius:26px;margin-top:14px;overflow:hidden;box-shadow:0 14px 34px rgba(80,86,150,.1)}
+.a-cover{height:100px;background:linear-gradient(120deg,#5f61d5,#8f7ce6 52%,#c3a4ef);position:relative;overflow:hidden}
+.a-cover::after{content:"";position:absolute;inset:0;background:radial-gradient(300px 120px at 78% 10%,rgba(255,255,255,.28),transparent 70%)}
+.a-cover svg{position:absolute;left:0;bottom:0;width:100%;height:68px;opacity:.42}
+.a-cover .lab{position:absolute;left:18px;top:15px;font-size:10.5px;letter-spacing:.14em;color:rgba(255,255,255,.86);text-transform:uppercase}
+.a-cbody{padding:16px 18px 18px}
+.a-cbody h2{font-size:19px;margin:0 0 3px;letter-spacing:-.02em;font-weight:670}
+.a-cbody .sub{font-size:11.5px;color:#8b90a5;margin:0 0 14px}
+.a-line{height:5px;border-radius:5px;background:#eef0f8;overflow:hidden}
+.a-line i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#6365da,#a28be9)}
+.a-cfoot{display:flex;align-items:center;justify-content:space-between;margin-top:14px}
+.a-cfoot span{font-size:11px;color:#8b90a5}
+.a-cfoot button{background:#2f3159;color:#fff;border-radius:999px;padding:10px 17px;font-size:12px;font-weight:600;box-shadow:0 6px 14px rgba(47,49,89,.22)}
+.a-tabs{display:flex;gap:8px;margin:20px 2px 12px}
+.a-tabs button{font-size:11.5px;font-weight:600;color:#7b80a0;background:#fff;border-radius:999px;padding:8px 14px;border:1px solid #e8e9f6}
+.a-tabs button.on{background:#5f61d5;color:#fff;border-color:#5f61d5;box-shadow:0 5px 13px rgba(95,97,213,.25)}
+.a-list{display:flex;flex-direction:column;gap:9px}
+.a-row{background:rgba(255,255,255,.86);border-radius:18px;padding:13px 14px;display:flex;align-items:center;gap:12px}
+.a-ic{width:36px;height:36px;border-radius:12px;flex:none;display:grid;place-items:center;background:#eeeeff;color:#5f61d5}
+.a-ic.alt{background:#eaf6f1;color:#3f8d74}
+.a-row .t{flex:1;min-width:0}
+.a-row .t b{display:block;font-size:12.5px;font-weight:650}
+.a-row .t small{display:block;font-size:10.5px;color:#9398ad;margin-top:3px}
+.a-row .n{font-size:11px;color:#8b90a5}
+.atab{display:flex;justify-content:space-around;align-items:center;padding:13px 6px 22px;background:rgba(255,255,255,.8);flex:none;z-index:4}
+.atab div{display:grid;place-items:center;gap:5px;font-size:9.5px;color:#9a9fb4;width:56px}
+.atab div.on{color:#5f61d5}
+.atab .np{width:44px;height:24px;border-radius:999px;display:grid;place-items:center}
+.atab div.on .np{background:#e7e7ff}
+.atab svg{width:17px;height:17px}
+body[data-view="player"] .atab,body[data-view="settings"] .atab,body[data-view="media"] .atab{display:none}
+
+/* A 通用页头 / 搜索 / 分组 / 列表 */
+.a-h{display:flex;align-items:center;gap:12px;padding:14px 2px 16px}
+.a-h .back{width:32px;height:32px;border-radius:50%;background:#fff;display:grid;place-items:center;color:#5f61d5}
+.a-h h1{font-size:21px;margin:0;flex:1;font-weight:680;letter-spacing:-.02em}
+.a-h .r{font-size:11px;color:#8b90a5}
+.a-search{height:40px;border:1px solid #e6e7f3;border-radius:12px;background:#fff;display:flex;align-items:center;gap:9px;padding:0 12px;color:#8d91a8}
+.a-search svg{width:15px;height:15px;flex:none}
+.a-search span{font-size:11.5px;flex:1}
+.a-chips{display:flex;gap:7px;margin:14px 0 6px;flex-wrap:wrap}
+.a-chips span{font-size:10.5px;color:#7b80a0;border:1px solid #e5e6f3;border-radius:999px;padding:6px 10px;background:#fff}
+.a-chips span.on{background:#5f61d5;color:#fff;border-color:#5f61d5}
+.a-group{font-size:10px;letter-spacing:.14em;color:#8b90a5;text-transform:uppercase;margin:18px 2px 6px;display:flex;justify-content:space-between}
+.a-unit{display:flex;align-items:center;gap:12px;padding:13px 2px;border-bottom:1px solid #e9eaf5}
+.a-unit .no{font-size:11px;color:#a2a6bd;width:20px;flex:none;font-variant-numeric:tabular-nums}
+.a-unit .t{flex:1;min-width:0}
+.a-unit .t b{display:block;font-size:12.5px;font-weight:650}
+.a-unit .t small{display:block;font-size:10px;color:#959ab0;margin-top:4px}
+.a-unit .ln{height:3px;background:#e9ebf6;border-radius:3px;margin-top:8px;overflow:hidden}
+.a-unit .ln i{display:block;height:100%;background:linear-gradient(90deg,#6365da,#a28be9)}
+.a-tag{font-size:9.5px;color:#3f8d74;background:#eaf6f1;border-radius:999px;padding:4px 8px;white-space:nowrap}
+.a-tag.dim{color:#8b90a5;background:#f0f1f8}
+.a-fab{position:absolute;right:18px;bottom:24px;background:#2f3159;color:#fff;border-radius:999px;padding:12px 16px;font-size:11.5px;font-weight:600;box-shadow:0 10px 24px rgba(47,49,89,.3);display:flex;align-items:center;gap:7px;z-index:3}
+.a-note{font-size:10px;line-height:1.7;color:#9a9fb4;margin-top:16px;padding-bottom:22px}
+
+/* 我的 · GitHub 式贡献格 */
+.p-head{display:flex;align-items:center;gap:14px;padding:14px 2px 20px}
+.p-avatar{width:54px;height:54px;border-radius:18px;background:linear-gradient(140deg,#7b7ce6,#a98be8);color:#fff;display:grid;place-items:center;font-size:20px;font-weight:700}
+.p-head h1{font-size:19px;margin:0 0 4px;font-weight:680}
+.p-head p{font-size:10.5px;color:#9297ac;margin:0}
+.p-streak{background:#fff;border-radius:18px;padding:14px 16px;display:flex;align-items:center;gap:10px;box-shadow:0 10px 26px rgba(80,86,150,.08)}
+.p-streak b{font-size:13px;color:#4d53c4;font-weight:680}
+.p-streak span{font-size:11px;color:#8b90a5}
+.p-card{background:#fff;border-radius:24px;padding:18px;margin-top:14px;box-shadow:0 12px 30px rgba(80,86,150,.09)}
+.p-card h2{font-size:14px;margin:0 0 4px;font-weight:670}
+.p-card .desc{font-size:10.5px;color:#959ab0;margin:0 0 14px}
+.p-grid-wrap{display:flex;gap:6px}
+.p-days{display:grid;grid-template-rows:repeat(7,12px);gap:3px;font-size:8px;color:#a2a6bd;padding-top:1px}
+.p-days span{height:12px;line-height:12px}
+.p-grid{display:grid;grid-template-rows:repeat(7,12px);grid-auto-flow:column;grid-auto-columns:12px;gap:3px}
+.p-grid i{width:12px;height:12px;border-radius:3px;background:#eceef8;display:block}
+.p-grid i.l1{background:#d7daf6}
+.p-grid i.l2{background:#b6bbf0}
+.p-grid i.l3{background:#8d92e6}
+.p-grid i.l4{background:#5f61d5}
+.p-months{display:flex;justify-content:space-between;font-size:8.5px;color:#a2a6bd;margin:8px 0 0 20px}
+.p-legend{display:flex;align-items:center;justify-content:flex-end;gap:5px;font-size:9.5px;color:#959ab0;margin-top:12px}
+.p-legend i{width:10px;height:10px;border-radius:3px;display:block}
+.p-stats{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#eceef8;border:1px solid #eceef8;border-radius:16px;overflow:hidden;margin-top:14px}
+.p-stats div{background:#fff;padding:14px 6px;text-align:center}
+.p-stats b{display:block;font-size:17px;color:#3a3f66;font-weight:680}
+.p-stats small{display:block;font-size:9.5px;color:#959ab0;margin-top:4px}
+.p-link{background:#fff;border-radius:18px;margin-top:14px;padding:15px 16px;display:flex;align-items:center;gap:12px;box-shadow:0 10px 26px rgba(80,86,150,.08)}
+.p-link .ic{width:34px;height:34px;border-radius:11px;background:#eeeeff;color:#5f61d5;display:grid;place-items:center}
+.p-link .t{flex:1}
+.p-link .t b{display:block;font-size:12.5px;font-weight:650}
+.p-link .t small{display:block;font-size:10px;color:#959ab0;margin-top:3px}
+
+/* 设置 */
+.s-card{background:#fff;border-radius:20px;padding:4px 16px;margin-top:10px;box-shadow:0 10px 26px rgba(80,86,150,.07)}
+.s-sec{font-size:10px;letter-spacing:.14em;color:#8b90a5;text-transform:uppercase;margin:18px 2px 8px}
+.s-row{display:flex;align-items:center;gap:12px;padding:14px 0;border-top:1px solid #f0f1f8}
+.s-row:first-child{border-top:0}
+.s-row .t{flex:1;min-width:0}
+.s-row .t b{display:block;font-size:12.5px;font-weight:650}
+.s-row .t small{display:block;font-size:10px;color:#959ab0;margin-top:4px;line-height:1.55}
+.s-opts{display:flex;gap:6px;flex-wrap:wrap;margin-top:10px}
+.s-opts button{font-size:10.5px;color:#7b80a0;border:1px solid #e5e6f3;border-radius:999px;padding:7px 11px;background:#fff}
+.s-opts button.on{background:#5f61d5;color:#fff;border-color:#5f61d5}
+.s-sw{width:36px;height:20px;border-radius:999px;background:#dcdff0;position:relative;flex:none;transition:.2s}
+.s-sw::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:#fff;transition:.2s;box-shadow:0 1px 3px rgba(0,0,0,.14)}
+.s-sw.on{background:#5f61d5}
+.s-sw.on::after{left:19px}
+.s-hint{font-size:9.5px;line-height:1.7;color:#a0a5b8;margin:10px 2px 0}
+.s-primary{background:#2f3159;color:#fff;border-radius:14px;padding:13px;font-size:12px;font-weight:600;width:100%;margin-top:18px}
+
+/* B 沉浸播放页 */
+.b{background:radial-gradient(680px 420px at 50% 34%,#1c2740 0%,#111827 46%,#0a0e16 100%);color:#f2f5ff;padding:6px 22px 18px}
+.b-top{display:flex;align-items:center;gap:12px;padding:12px 0 6px}
+.b-top .ib{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#aab3c9}
+.b-top .mid{flex:1;text-align:center}
+.b-top small{display:block;font-size:10px;color:#8d97ae;letter-spacing:.06em}
+.b-top b{display:block;font-size:12.5px;font-weight:600;margin-top:3px}
+.b-center{flex:1;min-height:230px;display:flex;flex-direction:column;justify-content:center;gap:24px;padding:8px 2px}
+.b-prev,.b-next{font-size:13px;line-height:1.6;color:#6e7891;margin:0;text-align:center}
+.b-prev span,.b-next span{display:block;font-size:10.5px;color:#4f596f;margin-top:3px}
+.b-cur{text-align:center}
+.b-cur .cnt{font-size:10px;letter-spacing:.22em;color:#66718c;margin-bottom:18px}
+.b-en{font-size:31px;line-height:1.36;letter-spacing:-.025em;font-weight:600;margin:0;color:#fbfcff}
+.b-en .hl{color:#fff;background:linear-gradient(180deg,rgba(138,180,255,0) 58%,rgba(138,180,255,.42) 58%);border-radius:3px}
+.b-zh{font-size:14px;color:#9fb2d4;margin:14px 0 0;letter-spacing:.02em}
+.b-wave{height:70px;display:flex;align-items:center;gap:2.5px;padding:0 2px}
+.b-wave i{flex:1;border-radius:3px;background:#313d55;min-width:2px}
+.b-wave i.done{background:linear-gradient(180deg,#8ab4ff,#5b7fe0)}
+.b-wave i.cur{background:#dbe7ff;box-shadow:0 0 12px rgba(166,199,255,.7)}
+.b-time{display:flex;justify-content:space-between;font-size:10.5px;color:#7d879e;font-variant-numeric:tabular-nums;margin-top:9px}
+.b-ctrl{display:flex;align-items:center;justify-content:center;gap:16px;margin-top:18px}
+.b-ctrl .s{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:#aeb8cf}
+.b-ctrl .s svg{width:19px;height:19px}
+.b-ctrl .play{width:64px;height:64px;border-radius:50%;background:#f4f7ff;color:#14203a;display:grid;place-items:center;box-shadow:0 10px 30px rgba(150,185,255,.3),0 0 0 7px rgba(255,255,255,.05)}
+.b-ctrl .play svg{width:26px;height:26px}
+.b-skiplabel{text-align:center;font-size:10px;color:#7d879e;margin-top:12px}
+.b-skiplabel b{color:#a9c6f5;font-weight:600}
+.b-chips{display:flex;justify-content:center;gap:7px;margin-top:14px;flex-wrap:wrap}
+.b-chips span{font-size:10.5px;color:#aeb9d0;border:1px solid #2c3750;border-radius:999px;padding:7px 11px;background:rgba(255,255,255,.03)}
+.b-chips span.on{border-color:#5d79b8;color:#dce7ff;background:rgba(110,145,220,.14)}
+.b-queue{margin-top:auto;border-top:1px solid #222c40;padding:14px 2px 12px;display:flex;align-items:center;gap:12px;cursor:pointer}
+.b-handle{width:24px;height:3px;border-radius:3px;background:#3a455e;position:absolute;top:0;left:50%;transform:translateX(-50%)}
+.b-queue .q{flex:1;min-width:0}
+.b-queue .q small{font-size:10px;color:#7d879e;display:block}
+.b-queue .q b{font-size:11.5px;font-weight:550;display:block;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+
+/* 系统媒体控件示意（SystemUI 渲染，非应用自绘） */
+.m{padding:16px 20px 24px;background:#e9ebef;color:#22262f}
+.m-h{display:flex;align-items:center;gap:12px;padding:12px 0 16px}
+.m-h .back{width:32px;height:32px;border-radius:50%;background:#fff;display:grid;place-items:center;color:#5f61d5}
+.m-h h1{font-size:17px;margin:0;flex:1;font-weight:660}
+.m-note{font-size:10.5px;line-height:1.75;color:#6b7280;background:#fff;border-radius:12px;padding:12px 13px;margin-bottom:16px}
+.m-note b{color:#2c3240}
+.m-os{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8a909c;margin:0 0 8px}
+.m-card{background:#fff;border-radius:18px;padding:15px;box-shadow:0 10px 30px rgba(30,38,55,.14)}
+.m-card .m-top{display:flex;align-items:center;gap:7px;font-size:10px;color:#7d8492;margin-bottom:12px}
+.m-card .m-top i{width:14px;height:14px;border-radius:4px;background:#5f61d5;display:block}
+.m-card h2{font-size:14px;margin:0 0 3px;font-weight:650;color:#1c212b}
+.m-card .m-sub{font-size:11.5px;color:#6b7280;margin:0;min-height:17px}
+.m-card .m-line{height:3px;background:#e8eaf0;border-radius:3px;margin:13px 0 12px;overflow:hidden}
+.m-card .m-line i{display:block;height:100%;width:49%;background:#5f61d5}
+.m-card .m-time{display:flex;justify-content:space-between;font-size:9.5px;color:#949aa5}
+.m-ctrl{display:flex;align-items:center;justify-content:center;gap:22px;margin-top:12px}
+.m-ctrl span{width:34px;height:34px;border-radius:50%;background:#f0f1f6;display:grid;place-items:center;color:#3a4150}
+.m-ctrl span svg{width:17px;height:17px}
+.m-ctrl span.big{width:44px;height:44px;background:#5f61d5;color:#fff}
+.m-lock{background:#1b2130;border-radius:18px;padding:15px;margin-top:14px;box-shadow:0 10px 30px rgba(30,38,55,.16)}
+.m-lock .m-top{color:#9aa4b8}
+.m-lock h2{color:#f0f3fb}
+.m-lock .m-sub{color:#9aa4b8}
+.m-lock .m-line{background:#333c50}
+.m-lock .m-time{color:#8b96ab}
+.m-lock .m-ctrl span{background:#2a3346;color:#e3e9f6}
+.m-lock .m-ctrl span.big{background:#7b8ad6;color:#0e1421}
+.m-meta{margin-top:16px;background:#fff;border-radius:14px;padding:14px 15px;font-size:10.5px;line-height:1.9;color:#5f6674}
+.m-meta b{color:#2c3240;display:block;margin-bottom:4px;font-size:11.5px}
+.m-meta code{font-size:9.5px;background:#f2f3f8;border-radius:4px;padding:2px 4px;color:#4f56a8}
+.m-warn{margin-top:12px;background:#fff6ed;border:1px solid #f4ddbd;border-radius:12px;padding:11px 12px;font-size:10px;line-height:1.7;color:#8a6537}
+</style>
+</head>
+<body data-view="home">
+<div class="stage">
+  <aside class="brief">
+    <span class="b-tag"><i></i>PROTOTYPE · 收敛方案</span>
+    <h1>Lingua · A 外壳 + B 播放页</h1>
+    <p>需求已收敛成一个应用：卡片流作日常界面，沉浸暗色只用于播放页。右上切换条或 ← → 切屏。</p>
+    <div class="b-card">
+      <h2>本轮需求</h2>
+      <ul class="b-req">
+        <li>移除跟读功能（入口、统计、缓存分类全部去掉）</li>
+        <li>App 不生产教材：只导入 / 缓存 / 播放；制作与格式转换放外部 CLI</li>
+        <li>整体用 A 卡片流；播放页保留 B 沉浸暗色</li>
+        <li>打卡移到「我的」，改成 GitHub 式小格子，颜色深浅 = 当日时长</li>
+        <li>上一曲/下一曲语义可在设置里切换「上一课/下一课」或「上一句/下一句」</li>
+        <li>字幕进系统状态栏/锁屏媒体控件，随播放更新；锁屏与通知不自绘</li>
+        <li>蓝牙断开即暂停；不做连接恢复续播</li>
+        <li>锁屏显示的课程名与当前句可设置隐藏（隐私）</li>
+      </ul>
+      <div class="b-api">
+        <b>标准接口映射（不自绘系统界面）</b><br>
+        <code>MediaSession.Callback</code> onSkipToPrevious / onSkipToNext 承接所有媒体键<br>
+        <code>MediaStyle</code> + MediaSessionService 发布通知，SystemUI 渲染锁屏/通知<br>
+        <code>MediaMetadata</code> title / displaySubtitle 写课程名与当前句，逐句刷新<br>
+        <code>ACTION_AUDIO_BECOMING_NOISY</code> 广播 → player.pause()
+      </div>
+      <div class="b-warn"><b>已核实的边界：</b>「状态栏滚动字幕」没有系统接口，<code>setTicker()</code> 在 API 21+ 已废弃且不再显示。原型按标准做法做「当前句逐句更新」；字符级滚动需要自绘悬浮层，与「不自绘」要求冲突。</div>
+    </div>
+    <div class="b-screens" id="b-screens"></div>
+    <div class="b-foot">零账号 · 零后端 · 不内置教材，也不在 App 内制作教材；教材由用户自备或外部 CLI 生成。数据全部在本机，课程 id 内容寻址，SAF 文件复制进私有目录。</div>
+  </aside>
+
+  <div class="device">
+    <div class="screen">
+      <div class="statusbar">
+        <span>9:41</span>
+        <span class="sb-icons">
+          <svg viewBox="0 0 20 16" fill="currentColor"><path d="M1 12h3v3H1zm5-4h3v7H6zm5-4h3v11h-3zm5-4h3v15h-3z"/></svg>
+          <svg viewBox="0 0 20 16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 6.5a12 12 0 0 1 16 0M5 9.5a8 8 0 0 1 10 0M8.5 12.5a3 3 0 0 1 3 0"/></svg>
+          <svg viewBox="0 0 24 14" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1" y="1" width="19" height="12" rx="3"/><path d="M21.5 5v4" stroke-linecap="round"/><rect x="3" y="3" width="13" height="8" rx="1.5" fill="currentColor" stroke="none"/></svg>
+        </span>
+      </div>
+
+      <!-- ============ 今日 · A 卡片流 ============ -->
+      <section class="scr a on" data-s="home">
+        <header class="a-head">
+          <div><div class="a-day">周四 · 11 月 12 日</div><h1>早上好，<br>继续听一会儿</h1></div>
+          <div class="a-avatar">L</div>
+        </header>
+        <section class="a-goal">
+          <div class="a-ring">
+            <svg viewBox="0 0 86 86"><defs><linearGradient id="ag" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#6365da"/><stop offset="1" stop-color="#b18ce9"/></linearGradient></defs>
+              <circle class="track" cx="43" cy="43" r="36"/><circle class="fill" cx="43" cy="43" r="36"/></svg>
+            <div class="txt"><b>18</b><span>/ 15 分钟</span></div>
+          </div>
+          <div><span class="a-pill">连续 7 天</span><h3>今日目标已达成</h3><p>听写 3 句 · 复习 2 句<br>新增生词 4 个</p></div>
+        </section>
+        <section class="a-continue">
+          <div class="a-cover"><span class="lab">继续学习</span>
+            <svg viewBox="0 0 412 70" preserveAspectRatio="none" fill="none" stroke="#fff" stroke-width="1.4" opacity=".7"><path d="M0 38 L18 38 L24 22 L31 54 L38 12 L45 60 L52 30 L60 38 L82 38 L88 20 L95 56 L102 16 L110 58 L118 34 L130 38 L152 38 L158 26 L165 50 L172 14 L180 60 L188 36 L200 38 L224 38 L230 22 L238 54 L246 18 L254 56 L262 34 L276 38 L300 38 L306 24 L314 52 L322 16 L330 58 L338 36 L352 38 L376 38 L382 26 L390 50 L398 30 L412 38"/></svg>
+          </div>
+          <div class="a-cbody"><h2>Excuse Me</h2><p class="sub">新概念英语第一册 · Lesson 1 · 11 句</p>
+            <div class="a-line"><i style="width:64%"></i></div>
+            <div class="a-cfoot"><span>已学到第 7 句 · 00:18 / 00:37</span><button data-go="player">继续播放</button></div>
+          </div>
+        </section>
+        <div class="a-tabs"><button class="on">播单</button><button>收藏</button><button>导入</button></div>
+        <div class="a-list">
+          <div class="a-row"><div class="a-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h11M4 12h11M4 18h7" stroke-linecap="round"/><path d="M18 12l4 3-4 3z" fill="currentColor" stroke="none"/></svg></div><div class="t"><b>通勤精听</b><small>3 条 · 单句与整课混排</small></div><span class="n">播放</span></div>
+          <div class="a-row"><div class="a-ic alt"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l2.6 5.6 6.1.8-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.4l6.1-.8z" stroke-linejoin="round"/></svg></div><div class="t"><b>收藏夹</b><small>12 条 · 带来源课与句，可回跳</small></div><span class="n">12</span></div>
+          <div class="a-row"><div class="a-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10" stroke-linecap="round"/></svg></div><div class="t"><b>最近导入</b><small>002.mp3 · 外部生成课程包 2 句</small></div><span class="n">查看</span></div>
+        </div>
+        <p class="a-note">数据全部在本机 · 无账号 · 无跟读 · 无制作台</p>
+      </section>
+
+      <!-- ============ 教材库 · A ============ -->
+      <section class="scr a" data-s="library">
+        <div class="a-h"><button class="back" data-go="home"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h1>教材库</h1><span class="r">76 课</span></div>
+        <div class="a-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4" stroke-linecap="round"/></svg><span>搜课程 / 字幕 / 生词 / 笔记</span></div>
+        <div class="a-chips"><span class="on">全部 76</span><span>已学 12</span><span>收藏 12</span><span>导入 4</span></div>
+        <div class="a-group"><span>已导入 · 新概念英语第一册</span><span>72 课</span></div>
+        <div class="a-unit"><span class="no">01</span><div class="t"><b>Excuse Me</b><small>0:37 · 11 句 · 双语</small><div class="ln"><i style="width:64%"></i></div></div><span class="a-tag">离线</span></div>
+        <div class="a-unit"><span class="no">02</span><div class="t"><b>Is This Your...?</b><small>0:41 · 13 句 · 双语</small><div class="ln"><i style="width:22%"></i></div></div><span class="a-tag">离线</span></div>
+        <div class="a-unit"><span class="no">03</span><div class="t"><b>Sorry Sir</b><small>0:33 · 9 句 · 双语</small></div><span class="a-tag">离线</span></div>
+        <div class="a-unit"><span class="no">04</span><div class="t"><b>Is This Your Handbag?</b><small>0:29 · 8 句 · 双语</small></div><span class="a-tag">离线</span></div>
+        <div class="a-group"><span>本地导入</span><span>4 课</span></div>
+        <div class="a-unit"><span class="no">05</span><div class="t"><b>002.mp3</b><small>0:20 · 外部 CLI 生成 2 句</small></div><span class="a-tag dim">私有目录</span></div>
+        <div class="a-unit"><span class="no">06</span><div class="t"><b>001.mp3 + 001.lrc</b><small>0:37 · 自动解析 11 句</small></div><span class="a-tag dim">私有目录</span></div>
+        <p class="a-note">教材由外部 CLI 或用户自备生成，App 不制作、不内置。SAF 选取的文件复制进私有目录，断网可播；不持外部 Uri。</p>
+        <button class="a-fab"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>导入本地音频</button>
+      </section>
+
+      <!-- ============ 播单 · A ============ -->
+      <section class="scr a" data-s="playlist">
+        <div class="a-h"><button class="back" data-go="home"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h1>播单</h1><span class="r">+ 新建</span></div>
+        <section class="a-continue" style="margin-top:2px"><div class="a-cbody">
+          <h2>通勤精听</h2><p class="sub">3 条 · 列表循环开 · 正在播放 2 / 3</p>
+          <div class="a-line"><i style="width:66%"></i></div>
+          <div class="a-cfoot"><span>队列按设置推进</span><button data-go="player">继续播放</button></div>
+        </div></section>
+        <div class="a-group"><span>条目 · 只存来源引用</span><span>↑↓ 可排序</span></div>
+        <div class="a-unit"><span class="no">01</span><div class="t"><b>Is this your handbag?</b><small>新概念一册 / L1 · 句 7</small></div><span class="a-tag dim">单句</span></div>
+        <div class="a-unit"><span class="no">▶ 02</span><div class="t"><b>Excuse Me · 整课</b><small>新概念一册 / L1 · 整课</small></div><span class="a-tag">整课</span></div>
+        <div class="a-unit"><span class="no">03</span><div class="t"><b>002.mp3 · 整课</b><small>本地导入 / 外部生成</small></div><span class="a-tag dim">整课</span></div>
+        <p class="a-note">条目格式 {cid, uid, seg}；回原文可跳回那一课那一句，来源失效会显式标记。导出 JSON 不含教材内容。</p>
+      </section>
+
+      <!-- ============ 我的 · A + GitHub 式贡献格 ============ -->
+      <section class="scr a" data-s="profile">
+        <div class="p-head"><div class="p-avatar">L</div><div><h1>本地学习者</h1><p>零账号 · 全部数据在本机</p></div></div>
+        <div class="p-streak"><b>连续 7 天</b><span>· 最长 19 天 · 本年 128 天</span></div>
+        <section class="p-card">
+          <h2>学习记录</h2><p class="desc">每格 = 一天，颜色越深代表当天听得越久</p>
+          <div class="p-grid-wrap">
+            <div class="p-days"><span>一</span><span></span><span>三</span><span></span><span>五</span><span></span><span>日</span></div>
+            <div><div class="p-grid" id="p-grid"></div><div class="p-months"><span>9 月</span><span>10 月</span><span>11 月</span></div></div>
+          </div>
+          <div class="p-legend"><span>少</span><i style="background:#eceef8"></i><i style="background:#d7daf6"></i><i style="background:#b6bbf0"></i><i style="background:#8d92e6"></i><i style="background:#5f61d5"></i><span>多</span></div>
+        </section>
+        <div class="p-stats"><div><b>42 h</b><small>本年时长</small></div><div><b>312</b><small>听写句数</small></div><div><b>24</b><small>生词</small></div></div>
+        <div class="p-link" data-go="settings"><div class="ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M5 5l2 2M17 17l2 2M19 5l-2 2M7 17l-2 2"/></svg></div><div class="t"><b>媒体控制与隐私</b><small>上一曲/下一曲语义 · 锁屏显示内容 · 蓝牙断开暂停</small></div><span style="color:#a2a6bd">›</span></div>
+        <p class="a-note">已移除跟读。打卡只做安静记录，不提醒、不排行、不弹徽章。</p>
+      </section>
+
+      <!-- ============ 设置 · A ============ -->
+      <section class="scr a" data-s="settings">
+        <div class="a-h"><button class="back" data-go="profile"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h1>媒体控制与隐私</h1></div>
+        <div class="s-sec">媒体键语义</div>
+        <div class="s-card">
+          <div class="s-row"><div class="t"><b>上一曲 / 下一曲 对应</b><small>锁屏、耳机、蓝牙、车机的媒体键统一走 MediaSession.Callback</small></div></div>
+          <div class="s-opts" id="opt-skip"><button data-cfg="skip" data-val="unit">上一课 / 下一课</button><button data-cfg="skip" data-val="sentence">上一句 / 下一句</button></div>
+        </div>
+        <div class="s-sec">锁屏与通知显示</div>
+        <div class="s-card">
+          <div class="s-row"><div class="t"><b>显示内容</b><small>应用只写 MediaMetadata，界面由 SystemUI 渲染，不自绘锁屏</small></div></div>
+          <div class="s-opts" id="opt-display"><button data-cfg="display" data-val="full">课程名 + 当前句</button><button data-cfg="display" data-val="course">仅课程名</button><button data-cfg="display" data-val="hidden">隐藏内容</button></div>
+          <div class="s-row"><div class="t"><b>字幕随播放更新</b><small>每切一句刷新一次当前句文本；系统静态显示，不做字符滚动</small></div><span class="s-sw" data-toggle="liveSubtitle"></span></div>
+        </div>
+        <div class="s-sec">播放行为</div>
+        <div class="s-card">
+          <div class="s-row"><div class="t"><b>蓝牙断开时暂停</b><small>ACTION_AUDIO_BECOMING_NOISY 广播 → 暂停；不做连接恢复续播</small></div><span class="s-sw" data-toggle="btPause"></span></div>
+        </div>
+        <button class="s-primary" data-go="media">预览系统显示效果</button>
+        <p class="a-note">标准接口，不申请悬浮窗，不覆盖锁屏。已移除跟读功能。</p>
+      </section>
+
+      <!-- ============ 播放页 · B 沉浸暗色 ============ -->
+      <section class="scr b" data-s="player">
+        <header class="b-top">
+          <button class="ib" data-go="home"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 9l6 6 6-6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <div class="mid"><small>新概念英语第一册</small><b>Lesson 1 · Excuse Me</b></div>
+          <button class="ib" data-go="media"><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M7 10h6M7 14h10" stroke-linecap="round"/></svg></button>
+        </header>
+        <div class="b-center">
+          <p class="b-prev">Yes?<span>是的？</span></p>
+          <div class="b-cur"><div class="cnt">07 / 11 · 逐句</div>
+            <p class="b-en"><span>Is</span> <span>this</span> <span class="hl">your</span> <span>handbag?</span></p>
+            <p class="b-zh">这是你的手提包吗？</p></div>
+          <p class="b-next">Thank you very much.<span>非常感谢。</span></p>
+        </div>
+        <div class="b-wave" id="b-wave"></div>
+        <div class="b-time"><span>00:18</span><span>00:37</span></div>
+        <div class="b-ctrl">
+          <button class="s" title="上一个"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h2v14H7zm3 7l9-7v14z"/></svg></button>
+          <button class="s" title="后退 5 秒"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12a8 8 0 1 0 3-6.2" stroke-linecap="round"/><path d="M4 4v4h4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button class="play" id="b-play" title="播放 / 暂停"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5l11 7-11 7z"/></svg></button>
+          <button class="s" title="前进 5 秒"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 12a8 8 0 1 1-3-6.2" stroke-linecap="round"/><path d="M20 4v4h-4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+          <button class="s" title="下一个"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 5h2v14h-2zM5 12l9-7v14z"/></svg></button>
+        </div>
+        <div class="b-skiplabel">媒体键当前语义：<b id="skip-label">上一句 / 下一句</b></div>
+        <div class="b-chips"><span class="on">逐句循环</span><span>0.85×</span><span>双语字幕</span><span>AB 区间</span></div>
+        <div class="b-queue" data-go="playlist">
+          <span class="b-handle"></span>
+          <div class="q"><small>队列 · 通勤精听 · 2 / 3</small><b>下一条：Thank you very much.</b></div>
+          <div style="width:30px;height:30px;border-radius:9px;background:#1c273c;display:grid;place-items:center;color:#8fa6ce"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h11M4 12h11M4 17h7" stroke-linecap="round"/><path d="M18 12l4 3-4 3z" fill="currentColor" stroke="none"/></svg></div>
+        </div>
+      </section>
+
+      <!-- ============ 系统媒体控件示意 · SystemUI ============ -->
+      <section class="scr m" data-s="media">
+        <div class="m-h"><button class="back" data-go="settings"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M15 5l-7 7 7 7" stroke-linecap="round" stroke-linejoin="round"/></svg></button><h1>系统媒体控件</h1></div>
+        <div class="m-note"><b>示意，不是应用自绘界面。</b> 应用只发布 MediaSession + MediaMetadata，通知栏与锁屏的卡片由 Android SystemUI 渲染；应用不申请悬浮窗、不覆盖锁屏。</div>
+        <p class="m-os">通知栏</p>
+        <div class="m-card">
+          <div class="m-top"><i></i>Lingua · 正在播放</div>
+          <h2 id="md-title-1">Excuse Me · Lesson 1</h2>
+          <p class="m-sub" id="md-sub-1">Is this your handbag?</p>
+          <div class="m-line"><i></i></div>
+          <div class="m-time"><span>00:18</span><span>00:37</span></div>
+          <div class="m-ctrl"><span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h2v14H7zm3 7l9-7v14z"/></svg></span><span class="big"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg></span><span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 5h2v14h-2zM5 12l9-7v14z"/></svg></span></div>
+        </div>
+        <p class="m-os" style="margin-top:16px">锁屏媒体控件（同一份 MediaSession）</p>
+        <div class="m-lock">
+          <div class="m-top"><i style="background:#7b8ad6"></i>Lingua · 正在播放</div>
+          <h2 id="md-title-2">Excuse Me · Lesson 1</h2>
+          <p class="m-sub" id="md-sub-2">Is this your handbag?</p>
+          <div class="m-line"><i style="background:#7b8ad6"></i></div>
+          <div class="m-time"><span>00:18</span><span>00:37</span></div>
+          <div class="m-ctrl"><span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h2v14H7zm3 7l9-7v14z"/></svg></span><span class="big"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg></span><span><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 5h2v14h-2zM5 12l9-7v14z"/></svg></span></div>
+        </div>
+        <div class="m-meta"><b>当前由设置决定</b>媒体键 → <span id="md-skip">上一句 / 下一句</span><br>字幕 → <span id="md-live">随播放逐句更新（开启）</span><br>蓝牙断开 → <span id="md-bt">暂停播放（开启）</span><br><code>METADATA_KEY_TITLE</code> / <code>METADATA_KEY_DISPLAY_SUBTITLE</code></div>
+        <div class="m-warn"><b>边界：</b>系统没有「状态栏字符滚动」接口，<code>setTicker()</code> 自 API 21 起不再显示且已废弃。这里展示的是标准做法：当前句随句子切换刷新，由系统静态呈现。</div>
+      </section>
+
+      <nav class="atab" id="atab">
+        <div class="on" data-go="home"><span class="np"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 11l8-7 8 7v9H4z" stroke-linejoin="round"/></svg></span>今日</div>
+        <div data-go="library"><span class="np"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h14v16H5z"/><path d="M9 8h6M9 12h6M9 16h4" stroke-linecap="round"/></svg></span>教材</div>
+        <div data-go="playlist"><span class="np"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h11M4 12h11M4 17h7" stroke-linecap="round"/><path d="M18 12l4 3-4 3z" fill="currentColor" stroke="none"/></svg></span>播单</div>
+        <div data-go="profile"><span class="np"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="9" r="3.2"/><path d="M5 20c0-3.4 3.1-5.5 7-5.5s7 2.1 7 5.5"/></svg></span>我的</div>
+      </nav>
+      <div class="gesture"></div>
+    </div>
+  </div>
+</div>
+
+<div class="switcher" id="switcher">
+  <button id="sw-prev" aria-label="上一屏">‹</button>
+  <div class="sw-label"><b id="sw-key">今日</b><span id="sw-name">A 卡片流 · 今日</span></div>
+  <button id="sw-next" aria-label="下一屏">›</button>
+</div>
+
+<script>
+var PROTOTYPE=true; // 一次性原型；生产包不包含本文件与切换条
+var SCREENS=[
+ {key:'home',    name:'A 卡片流 · 今日',   hint:'默认首页', tab:'home'},
+ {key:'library', name:'A 卡片流 · 教材',   hint:'分组 / 导入', tab:'library'},
+ {key:'playlist',name:'A 卡片流 · 播单',   hint:'来源引用 / 队列', tab:'playlist'},
+ {key:'profile', name:'我的 · 贡献格',     hint:'GitHub 式打卡', tab:'profile'},
+ {key:'settings',name:'媒体控制与隐私',    hint:'语义 / 显示 / 蓝牙', tab:''},
+ {key:'player',  name:'B 沉浸 · 播放页',   hint:'暗色主播放屏', tab:''},
+ {key:'media',   name:'系统媒体控件示意',  hint:'SystemUI 渲染', tab:''}
+];
+var keys=SCREENS.map(function(s){return s.key;});
+var CFG={skip:'sentence',display:'full',liveSubtitle:true,btPause:true};
+var current='home';
+
+function renderPicks(){
+  var w=document.getElementById('b-screens');
+  w.innerHTML='<div class="bs-h">屏幕（← → 切换）</div><div class="bs-grid">'
+    +SCREENS.map(function(s){return '<button data-screen="'+s.key+'" class="'+(s.key===current?'on':'')+'"><b>'+s.name+'</b>'+s.hint+'</button>';}).join('')+'</div>';
+  Array.prototype.forEach.call(w.querySelectorAll('button'),function(b){
+    b.addEventListener('click',function(){setScreen(b.dataset.screen);});
+  });
+}
+function setScreen(s){
+  if(keys.indexOf(s)<0) s='home';
+  current=s;
+  document.body.dataset.view=s;
+  Array.prototype.forEach.call(document.querySelectorAll('.scr'),function(el){el.classList.toggle('on',el.dataset.s===s);});
+  var meta=SCREENS.filter(function(x){return x.key===s;})[0];
+  document.getElementById('sw-key').textContent=({home:'今日',library:'教材',playlist:'播单',profile:'我的',settings:'设置',player:'播放',media:'系统'})[s];
+  document.getElementById('sw-name').textContent=meta.name;
+  Array.prototype.forEach.call(document.querySelectorAll('#atab div'),function(d){
+    d.classList.toggle('on',d.dataset.go===meta.tab);
+  });
+  renderPicks();
+  history.replaceState(null,'','?screen='+s);
+}
+function step(d){setScreen(keys[(keys.indexOf(current)+d+keys.length)%keys.length]);}
+
+/* GitHub 式贡献格：12 周 × 7 天，确定性 5 档 */
+function renderGrid(){
+  var g=document.getElementById('p-grid'); if(!g||g.childNodes.length)return;
+  for(var c=0;c<12;c++)for(var r=0;r<7;r++){
+    var v=(c*17+r*31+c*r*7)%23;
+    var lv=v<5?0:(v<10?1:(v<15?2:(v<19?3:4)));
+    if(c===11&&r>4)lv=0;
+    var i=document.createElement('i'); if(lv)i.className='l'+lv; g.appendChild(i);
+  }
+}
+function renderWave(){
+  var w=document.getElementById('b-wave'); if(!w||w.childNodes.length)return;
+  var hs=[26,42,31,58,73,38,24,47,66,84,52,33,61,79,45,28,55,70,40,24,49,88,63,36,57,74,43,30,68,82,50,34,59,77,41,26,53,71,46,29,62,86,56,37,65,80,48,32,54,69,39,25,51,75,44,27];
+  hs.forEach(function(h,i){var b=document.createElement('i');b.style.height=Math.round(h*.68)+'%';if(i<26)b.className='done';if(i===26)b.className='cur';w.appendChild(b);});
+}
+function renderCfg(){
+  Array.prototype.forEach.call(document.querySelectorAll('[data-cfg]'),function(b){
+    b.classList.toggle('on',CFG[b.dataset.cfg]===b.dataset.val);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('[data-toggle]'),function(s){
+    s.classList.toggle('on',!!CFG[s.dataset.toggle]);
+  });
+  var skip=CFG.skip==='sentence'?'上一句 / 下一句':'上一课 / 下一课';
+  document.getElementById('skip-label').textContent=skip;
+  document.getElementById('md-skip').textContent=skip;
+  document.getElementById('md-live').textContent=CFG.liveSubtitle?'随播放逐句更新（开启）':'不更新当前句（关闭）';
+  document.getElementById('md-bt').textContent=CFG.btPause?'暂停播放（开启）':'不处理（关闭）';
+  var t='Excuse Me · Lesson 1', sub='Is this your handbag?';
+  if(CFG.display==='course')sub='—';
+  if(CFG.display==='hidden'){t='Lingua · 正在学习';sub='内容已隐藏';}
+  if(!CFG.liveSubtitle&&CFG.display==='full')sub='（当前句不更新）';
+  ['md-title-1','md-title-2'].forEach(function(id){document.getElementById(id).textContent=t;});
+  ['md-sub-1','md-sub-2'].forEach(function(id){document.getElementById(id).textContent=sub;});
+}
+
+renderGrid();renderWave();renderCfg();
+var q=new URLSearchParams(location.search);
+setScreen(q.get('screen')||'home');
+if(!PROTOTYPE){document.getElementById('switcher').remove();}
+document.getElementById('sw-prev').addEventListener('click',function(){step(-1);});
+document.getElementById('sw-next').addEventListener('click',function(){step(1);});
+document.addEventListener('click',function(e){
+  var go=e.target.closest('[data-go]');
+  if(go){setScreen(go.dataset.go);return;}
+  var pick=e.target.closest('[data-screen]');
+  if(pick){setScreen(pick.dataset.screen);return;}
+  var cfg=e.target.closest('[data-cfg]');
+  if(cfg){CFG[cfg.dataset.cfg]=cfg.dataset.val;renderCfg();return;}
+  var sw=e.target.closest('[data-toggle]');
+  if(sw){CFG[sw.dataset.toggle]=!CFG[sw.dataset.toggle];renderCfg();return;}
+  var play=e.target.closest('#b-play');
+  if(play){
+    var on=play.dataset.on==='1'; play.dataset.on=on?'0':'1';
+    play.innerHTML=on?'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5l11 7-11 7z"/></svg>'
+                    :'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg>';
+  }
+});
+document.addEventListener('keydown',function(e){
+  var t=e.target;
+  if(t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable))return;
+  if(e.key==='ArrowLeft'){e.preventDefault();step(-1);}
+  if(e.key==='ArrowRight'){e.preventDefault();step(1);}
+});
+</script>
+</body>
+</html>

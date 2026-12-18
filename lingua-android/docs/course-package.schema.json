@@ -1,0 +1,193 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://lingua.local/schema/course-package.schema.json",
+  "title": "Lingua 课程包（langstu v1 兼容子集 + 多字幕包/智能分段扩展）",
+  "type": "object",
+  "additionalProperties": true,
+  "required": ["id", "units"],
+  "properties": {
+    "schemaVersion": {
+      "type": "integer",
+      "enum": [1, 2],
+      "default": 1,
+      "description": "1 = langstu 兼容子集；2 = 增加 audio[].subtitles 与 segmentation，字段全部可选，1 的包照常能读"
+    },
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[A-Za-z0-9._-]+$",
+      "description": "课程唯一标识，同时是本地存储目录名。nce1 为历史内置课程 id（内置教材已移除）"
+    },
+    "title": { "type": "string" },
+    "subtitle": { "type": "string" },
+    "level": { "type": "string" },
+    "source": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "license": { "type": "string" },
+        "licenseId": {
+          "type": "string",
+          "description": "随 APK 打包时必填：只能取 app/asset-license-whitelist.json 中的 allowedLicenseIds"
+        },
+        "authorization": {
+          "type": "string",
+          "description": "licenseId=AUTHORIZED 时必填：授权方、范围与凭证编号"
+        },
+        "audio": { "type": "string" },
+        "text": { "type": "string" },
+        "video": { "type": "string" },
+        "notes": { "type": "string" }
+      }
+    },
+    "groups": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["id", "title", "range"],
+        "properties": {
+          "id": { "type": "string" },
+          "title": { "type": "string" },
+          "range": {
+            "type": "array",
+            "minItems": 2,
+            "maxItems": 2,
+            "items": { "type": "integer" }
+          }
+        }
+      }
+    },
+    "units": {
+      "type": "array",
+      "minItems": 1,
+      "items": {
+        "type": "object",
+        "additionalProperties": true,
+        "required": ["id", "audio"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "包内唯一；改动会导致旧学习记录对不上"
+          },
+          "index": { "type": "integer", "minimum": 1 },
+          "title": { "type": "string" },
+          "lessonLabel": { "type": "string" },
+          "contentRef": { "type": "string" },
+          "audio": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "object",
+              "additionalProperties": true,
+              "required": ["url"],
+              "properties": {
+                "url": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "绝对 URL，或相对 course.json 的路径"
+                },
+                "lrc": {
+                  "type": "string",
+                  "description": "v1 字幕地址；v2 可继续作为默认包，等价于 subtitles[0]"
+                },
+                "variant": { "type": "string" },
+                "label": { "type": "string" },
+                "subtitles": {
+                  "type": "array",
+                  "description": "v2：一个音频可挂多个字幕包，可增删改；为空时回退到 lrc",
+                  "items": {
+                    "type": "object",
+                    "additionalProperties": true,
+                    "required": ["file"],
+                    "properties": {
+                      "id": {
+                        "type": "string",
+                        "pattern": "^[A-Za-z0-9._-]+$",
+                        "description": "同一音频内唯一且稳定；用于缓存键与同步增删改"
+                      },
+                      "label": { "type": "string" },
+                      "lang": { "type": "string" },
+                      "translation": { "type": "string" },
+                      "file": {
+                        "type": "string",
+                        "minLength": 1,
+                        "description": "字幕文件地址，绝对 URL 或相对 course.json 的路径"
+                      },
+                      "version": {
+                        "type": "integer",
+                        "minimum": 0,
+                        "description": "内容版本，任一变化客户端就应重新下载"
+                      },
+                      "sha256": { "type": "string" },
+                      "segmentation": { "$ref": "#/definitions/segmentation" }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "definitions": {
+    "segmentation": {
+      "type": "object",
+      "additionalProperties": true,
+      "description": "智能分段配置：explicit 用工具标注的段；auto 由客户端按参数聚合",
+      "properties": {
+        "mode": {
+          "type": "string",
+          "enum": ["auto", "explicit", "manual"],
+          "default": "auto",
+          "description": "manual 视同 explicit"
+        },
+        "maxSentences": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 50,
+          "default": 4
+        },
+        "maxDurationMs": {
+          "type": "integer",
+          "minimum": 1000,
+          "maximum": 600000,
+          "default": 20000
+        },
+        "breakOnPauseMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60000,
+          "default": 900,
+          "description": "相邻两句间隔超过该值视为段边界"
+        },
+        "breakOnSentenceEnd": {
+          "type": "boolean",
+          "default": true,
+          "description": "段内已有 2 句以上时，句末标点可作为断点"
+        },
+        "paragraphs": {
+          "type": "array",
+          "description": "explicit 模式：句索引半开区间 [start, end)",
+          "items": {
+            "type": "object",
+            "additionalProperties": true,
+            "required": ["start", "end"],
+            "properties": {
+              "id": { "type": "string" },
+              "start": { "type": "integer", "minimum": 0 },
+              "end": { "type": "integer", "minimum": 1 }
+            }
+          }
+        },
+        "breaks": {
+          "type": "array",
+          "description": "paragraphs 的简写：每段结束的句索引（不含），如 [3, 7, 12]",
+          "items": { "type": "integer", "minimum": 1 }
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,662 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>每日计划 / 学习记录 原型（一次性，勿合入）</title>
+<style>
+:root{
+  --brand:#6365DA; --brand-ink:#4B50C8; --ink:#1B1E2B; --muted:#8A90A6;
+  --line:#ECEEF5; --bg:#F5F6FA; --card:#fff; --warn:#C77800; --danger:#E5484D;
+}
+*{box-sizing:border-box}
+body{margin:0;background:#E7E9F2;font:14px/1.5 -apple-system,"Segoe UI","PingFang SC","Microsoft YaHei",sans-serif;color:var(--ink)}
+.wrap{max-width:1080px;margin:0 auto;padding:20px 16px 60px}
+.top{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.top h1{font-size:17px;margin:0}
+.top .note{color:var(--muted);font-size:12px}
+.seg{display:inline-flex;background:#fff;border-radius:999px;padding:3px;box-shadow:0 1px 2px rgba(0,0,0,.06)}
+.seg button{border:0;background:transparent;padding:6px 14px;border-radius:999px;font-size:13px;cursor:pointer;color:var(--muted)}
+.seg button.on{background:var(--brand);color:#fff}
+.layout{display:flex;gap:28px;align-items:flex-start;flex-wrap:wrap}
+.phone{width:390px;height:800px;background:var(--bg);border-radius:34px;box-shadow:0 12px 40px rgba(20,24,60,.18);overflow:hidden;display:flex;flex-direction:column;flex:none}
+.screen{flex:1;overflow-y:auto;padding:0 0 16px}
+.tabbar{display:flex;background:#fff;border-top:1px solid var(--line)}
+.tabbar button{flex:1;border:0;background:transparent;padding:10px 0 12px;font-size:12px;color:var(--muted);cursor:pointer}
+.tabbar button.on{color:var(--brand);font-weight:600}
+.hd{padding:18px 20px 12px;display:flex;align-items:flex-end;gap:8px}
+.hd h2{margin:0;font-size:22px}
+.hd .sub{font-size:12px;color:var(--muted);margin-top:3px}
+.hd .act{margin-left:auto;display:flex;gap:4px}
+.card{background:var(--card);border-radius:18px;padding:14px 16px;margin:0 20px 12px;box-shadow:0 1px 2px rgba(20,24,60,.05)}
+.card h3{margin:0 0 8px;font-size:15px}
+.muted{color:var(--muted);font-size:12px}
+.fluff{color:var(--muted);font-size:11px;margin-top:4px}
+body.after .fluff{display:none}
+body.before .only-after{display:none}
+.plan-card{margin:0 20px 12px;border-radius:20px;padding:18px;color:#fff;background:linear-gradient(135deg,#6365DA,#9B7AE4);cursor:pointer}
+.plan-card .row{display:flex;align-items:center}
+.plan-card .big{font-size:20px;font-weight:700;margin:8px 0 6px}
+.plan-card .bar{height:4px;background:rgba(255,255,255,.25);border-radius:2px;overflow:hidden;margin:10px 0 12px}
+.plan-card .bar i{display:block;height:100%;background:#fff}
+.pill{display:inline-block;padding:2px 8px;border-radius:999px;background:rgba(255,255,255,.18);font-size:10px}
+.chip{display:inline-block;padding:2px 7px;border-radius:6px;font-size:10px}
+.chip.new{background:#EDEEFC;color:var(--brand)}
+.chip.rev{background:#FBF3E2;color:#8A6D3B}
+.chip.skip{background:#F1F2F6;color:var(--muted)}
+.task{position:relative;overflow:hidden;border-radius:12px;margin:2px -6px;padding:0 6px}
+.task .body{position:relative;display:flex;align-items:center;gap:8px;padding:8px 0;background:var(--card);transition:transform .18s ease;touch-action:pan-y}
+.task .under{position:absolute;inset:0;display:flex;justify-content:flex-end;align-items:center;padding-right:14px;background:#FFF4E5;color:var(--warn);font-size:13px;font-weight:600}
+.task .ttl{flex:1;min-width:0}
+.task .ttl b{display:block;font-size:13px;font-weight:500;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.task .ttl span{font-size:10px;color:var(--muted)}
+.task.done .ttl b{color:var(--muted)}
+.task.skip .ttl b{color:var(--muted);text-decoration:line-through}
+.circle{width:20px;height:20px;border-radius:50%;border:2px solid #C7CBD8;flex:none;cursor:pointer;display:grid;place-items:center;background:transparent}
+.circle.on{background:var(--brand);border-color:var(--brand);color:#fff;font-size:11px}
+.btn{border:0;background:var(--brand);color:#fff;border-radius:999px;padding:6px 12px;font-size:12px;cursor:pointer}
+.btn.ghost{background:transparent;color:var(--brand)}
+.btn.line{background:#fff;border:1px solid var(--line);color:var(--ink)}
+.btn.danger{background:var(--danger)}
+.btn.sm{padding:4px 10px;font-size:11px}
+.stat{display:flex;justify-content:space-between;gap:8px}
+.stat div b{display:block;font-size:17px}
+.stat div span{font-size:11px;color:var(--muted)}
+.prog{height:6px;background:var(--line);border-radius:3px;overflow:hidden}
+.prog i{display:block;height:100%;background:var(--brand)}
+.courses .c{display:flex;align-items:center;gap:10px;padding:8px 0}
+.courses .c .n{flex:1;min-width:0}
+.courses .c .n b{font-size:13px;font-weight:500;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.days{display:flex;gap:8px;overflow-x:auto;padding:0 20px 8px}
+.day{width:62px;flex:none;border-radius:14px;background:#fff;padding:10px 6px;text-align:center;cursor:pointer}
+.day.on{background:var(--brand);color:#fff}
+.day small{display:block;font-size:10px;opacity:.8}
+.day b{display:block;font-size:15px;margin:3px 0}
+.day em{font-style:normal;font-size:9px;opacity:.8}
+.gridwrap{overflow-x:auto;padding-bottom:4px}
+.months{display:flex;gap:4px;margin-left:22px;height:14px}
+.months span{width:18px;font-size:10px;color:var(--muted);white-space:nowrap}
+.rows{display:flex;gap:4px;margin-top:2px}
+.wklabels{display:grid;grid-template-rows:repeat(7,18px);gap:4px;width:18px}
+.wklabels span{font-size:10px;color:var(--muted);line-height:18px;text-align:right}
+.week{display:grid;grid-template-rows:repeat(7,18px);gap:4px}
+.cell{width:18px;height:18px;border-radius:5px;background:#EEF0F6;cursor:pointer}
+.cell.today{box-shadow:0 0 0 2px #fff,0 0 0 3.5px var(--ink)}
+.cell.sel{box-shadow:0 0 0 2px #fff,0 0 0 3.5px var(--brand)}
+.cell.future{background:transparent;border:1px dashed #E3E5EE;cursor:default}
+.legend{display:flex;align-items:center;gap:5px;font-size:10px;color:var(--muted);margin-top:12px}
+.legend i{width:11px;height:11px;border-radius:2px;display:block}
+.oldgrid{display:grid;grid-template-columns:repeat(12,13px);gap:3px}
+.oldgrid i{width:13px;height:13px;border-radius:3px;display:block}
+.ring{width:62px;height:62px;border-radius:50%;flex:none;display:grid;place-items:center;
+  background:conic-gradient(var(--brand) calc(var(--p)*1%),#ECEEF5 0);position:relative}
+.ring::after{content:"";position:absolute;inset:6px;border-radius:50%;background:#fff}
+.ring div{position:relative;z-index:1;text-align:center;line-height:1.1}
+.ring b{font-size:18px;display:block}
+.ring span{font-size:9px;color:var(--muted)}
+.rowline{display:flex;align-items:center;gap:12px}
+.modal{position:absolute;inset:0;background:rgba(16,18,26,.45);display:none;place-items:center;z-index:20}
+.modal.on{display:grid}
+.sheet{background:#fff;border-radius:20px;padding:18px;width:300px;max-height:70%;overflow:auto}
+.sheet h4{margin:0 0 10px;font-size:15px}
+.opt{display:flex;align-items:center;gap:10px;padding:8px 4px;cursor:pointer;border-radius:10px}
+.opt:hover{background:#F5F6FA}
+.toast{position:absolute;left:20px;right:20px;bottom:74px;background:#1B1E2B;color:#fff;border-radius:12px;padding:10px 12px;font-size:12px;display:none;align-items:center;gap:10px;z-index:30}
+.toast.on{display:flex}
+.toast button{margin-left:auto;background:transparent;border:0;color:#9EA3EC;cursor:pointer;font-size:12px}
+.menu{position:absolute;background:#fff;border-radius:14px;box-shadow:0 8px 30px rgba(20,24,60,.2);padding:6px;z-index:25;display:none}
+.menu.on{display:block}
+.menu button{display:block;width:100%;text-align:left;border:0;background:transparent;padding:9px 12px;border-radius:10px;font-size:13px;cursor:pointer}
+.menu button:hover{background:#F5F6FA}
+.menu button.danger{color:var(--danger)}
+.side{flex:1;min-width:300px}
+.side .box{background:#fff;border-radius:16px;padding:14px 16px;margin-bottom:12px}
+.side h4{margin:0 0 8px;font-size:14px}
+.side li{margin:3px 0;font-size:13px}
+.side ul{margin:0;padding-left:18px}
+kbd{background:#F1F2F6;border-radius:4px;padding:1px 5px;font-size:12px}
+</style>
+</head>
+<body class="after">
+<div class="wrap">
+  <div class="top">
+    <h1>每日计划 / 学习记录 原型</h1>
+    <span class="seg" id="mode">
+      <button data-mode="after" class="on">改后</button>
+      <button data-mode="before">现状（含废话）</button>
+    </span>
+    <span class="note">一次性产物，勿合入 App。左右拖任务行 = 跳过；长按任务行 = 更多。</span>
+  </div>
+
+  <div class="layout">
+    <div class="phone" id="phone">
+      <div class="screen" id="screen"></div>
+      <div class="tabbar" id="tabs">
+        <button data-tab="home" class="on">今日</button>
+        <button data-tab="plan">计划</button>
+        <button data-tab="me">我的</button>
+      </div>
+      <div class="menu" id="menu"></div>
+      <div class="toast" id="toast"><span id="toast-t"></span><button id="toast-a">撤销</button></div>
+      <div class="modal" id="modal"><div class="sheet" id="sheet"></div></div>
+    </div>
+
+    <div class="side">
+      <div class="box">
+        <h4>这版在回答什么</h4>
+        <ul>
+          <li><b>加课程</b>：计划页「课程」区右上 <kbd>＋</kbd>，追加到末尾，不打乱已有日程。</li>
+          <li><b>删课程</b>：课程行「移出」，二次确认，可从「已移出」恢复。</li>
+          <li><b>跳过</b>：任务行左滑。今天不播、不算完成、不算逾期；明天作为「补」项回来。</li>
+          <li><b>不再学这一课</b>：长按任务行。</li>
+          <li><b>格子</b>：补上星期和月份，删掉说明句和图例，深色实心 = 当天达标。</li>
+          <li><b>废话</b>：切到「现状」对比，红框外的灰字都是要删的。</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h4>试一试</h4>
+        <ul>
+          <li>在任务行上按住往左拖 → 跳过；松手前拖回去 = 取消。</li>
+          <li>长按任务行 0.5 秒 → 「不再学这一课」。</li>
+          <li>计划页拖「每日目标」滑块 → 首页环和格子颜色跟着变。</li>
+          <li>我的页点任意一格 → 下方显示那天听了多久。</li>
+          <li>格子区往左滑 → 看半年前。</li>
+        </ul>
+      </div>
+      <div class="box">
+        <h4>没做的</h4>
+        <ul>
+          <li>真实排程引擎（原型里今日清单是写死的）。</li>
+          <li>播放页、播单页。</li>
+          <li>网页端界面（设计在 <code>docs/plan-progress-sync-2026-12-11.md</code> 第四节）。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ---------- 假数据 ---------- */
+var COURSES = {
+  nce1: { title: '新概念英语 第一册', total: 144 },
+  nce2: { title: '新概念英语 第二册', total: 96 },
+  cbe:  { title: 'CBE 商务英语', total: 60 }
+};
+var UNIT_NAMES = ['Excuse me!', 'Is this your…', 'Sorry, sir.', 'Are you a teacher?', 'Nice to meet you.',
+  'What make is it?', 'Are you a teacher?', 'What is your job?', 'How are you today?', 'Look at…',
+  'Whose is this…', 'Which book do you like?', 'A new dress', 'Please come in', 'Your passports, please.',
+  'Are you…?', 'How do you do?', 'What is your job?', 'Tired and thirsty', 'Look at them!'];
+
+var S = {
+  tab: 'home',
+  mode: 'after',
+  goal: 20,
+  dailyNew: 3,
+  maxDaily: 12,
+  planCourses: ['nce1', 'nce2'],
+  removedCourses: ['cbe'],
+  selDay: 1,
+  selCell: null,
+  today: [
+    { id: 't1', cid: 'nce1', uid: 'u1', stage: 0, min: 6, done: false },
+    { id: 't2', cid: 'nce2', uid: 'u9', stage: 0, min: 8, done: false },
+    { id: 't3', cid: 'nce1', uid: 'u0', stage: 1, min: 4, done: true },
+    { id: 't4', cid: 'nce1', uid: 'u0', stage: 0, min: 5, done: true },
+    { id: 't5', cid: 'nce2', uid: 'u8', stage: 2, min: 5, done: false, back: '12月9日' },
+    { id: 't6', cid: 'nce1', uid: 'u2', stage: 0, min: 7, done: false }
+  ],
+  skipped: {},
+  days: [
+    { label: '今天', d: 11, n: 6 },
+    { label: '周六', d: 12, n: 4 },
+    { label: '周日', d: 13, n: 3 },
+    { label: '周一', d: 14, n: 7 },
+    { label: '周二', d: 15, n: 5 },
+    { label: '周三', d: 16, n: 4 },
+    { label: '周四', d: 17, n: 6 }
+  ]
+};
+
+/* ---------- 小工具 ---------- */
+function el(html) { var d = document.createElement('div'); d.innerHTML = html.trim(); return d.firstChild; }
+function esc(s) { return String(s).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
+function stageLabel(st) { return st === 0 ? '首学' : '复习 ' + st; }
+function taskTitle(t) { return UNIT_NAMES[(parseInt(t.uid.slice(1), 10) || 0) % UNIT_NAMES.length]; }
+function activeToday() { return S.today.filter(function (t) { return S.planCourses.indexOf(t.cid) >= 0; }); }
+function pending() { return activeToday().filter(function (t) { return !t.done && !S.skipped[t.id]; }); }
+function fmtMin(m) { return m >= 60 ? (m / 60).toFixed(1) + ' 小时' : m + ' 分钟'; }
+
+function toast(text, undo) {
+  var t = document.getElementById('toast');
+  document.getElementById('toast-t').textContent = text;
+  var b = document.getElementById('toast-a');
+  b.style.display = undo ? '' : 'none';
+  b.onclick = undo || null;
+  t.classList.add('on');
+  clearTimeout(toast._t);
+  toast._t = setTimeout(function () { t.classList.remove('on'); }, 4000);
+}
+function modal(html) {
+  document.getElementById('sheet').innerHTML = html;
+  document.getElementById('modal').classList.add('on');
+}
+function closeModal() { document.getElementById('modal').classList.remove('on'); }
+
+/* ---------- 任务行 ---------- */
+function taskRow(t) {
+  var skip = !!S.skipped[t.id];
+  var cls = 'task' + (t.done ? ' done' : '') + (skip ? ' skip' : '');
+  var sub = COURSES[t.cid].title + (t.back ? ' · 补 ' + t.back : '') + ' · ' + t.min + ' 分钟';
+  var chip = skip ? '<span class="chip skip">已跳过</span>'
+    : '<span class="chip ' + (t.stage === 0 ? 'new' : 'rev') + '">' + stageLabel(t.stage) + '</span>';
+  return '<div class="' + cls + '" data-task="' + t.id + '">' +
+    '<div class="under">跳过今天</div>' +
+    '<div class="body">' + chip +
+    '<div class="ttl"><b>' + esc(taskTitle(t)) + '</b><span>' + esc(sub) + '</span></div>' +
+    '<div class="circle' + (t.done ? ' on' : '') + '" data-circle="' + t.id + '">' + (t.done ? '✓' : '') + '</div>' +
+    '</div></div>';
+}
+
+function bindTasks(root) {
+  root.querySelectorAll('[data-task]').forEach(function (row) {
+    var id = row.dataset.task;
+    var body = row.querySelector('.body');
+    var x0 = 0, dx = 0, dragging = false, decided = false, lp = null, moved = false;
+
+    row.addEventListener('pointerdown', function (e) {
+      if (e.target.closest('[data-circle]')) return;
+      x0 = e.clientX; dx = 0; dragging = true; decided = false; moved = false;
+      body.style.transition = 'none';
+      try { row.setPointerCapture(e.pointerId); } catch (err) {}
+      lp = setTimeout(function () {
+        if (!dragging || moved) return;
+        dragging = false; body.style.transform = '';
+        openMenu(e.clientX, e.clientY, id);
+      }, 500);
+    });
+    row.addEventListener('pointermove', function (e) {
+      if (!dragging) return;
+      dx = e.clientX - x0;
+      if (Math.abs(dx) > 8) { moved = true; clearTimeout(lp); }
+      if (dx < 0) body.style.transform = 'translateX(' + Math.max(dx, -120) + 'px)';
+    });
+    function end() {
+      clearTimeout(lp);
+      if (!dragging) return;
+      dragging = false;
+      body.style.transition = 'transform .18s ease';
+      if (dx < -80) { body.style.transform = ''; skipTask(id); }
+      else { body.style.transform = ''; if (!moved && Math.abs(dx) < 8) playTask(id); }
+    }
+    row.addEventListener('pointerup', end);
+    row.addEventListener('pointercancel', end);
+  });
+  root.querySelectorAll('[data-circle]').forEach(function (c) {
+    c.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var t = S.today.filter(function (x) { return x.id === c.dataset.circle; })[0];
+      t.done = !t.done;
+      if (t.done) delete S.skipped[t.id];
+      render();
+    });
+  });
+}
+
+function playTask(id) {
+  var t = S.today.filter(function (x) { return x.id === id; })[0];
+  toast('播放：' + COURSES[t.cid].title + ' · ' + taskTitle(t));
+}
+function skipTask(id) {
+  S.skipped[id] = true;
+  render();
+  toast('已跳过今天，明天作为「补」项回来', function () { delete S.skipped[id]; render(); });
+}
+function openMenu(x, y, id) {
+  var m = document.getElementById('menu'), ph = document.getElementById('phone').getBoundingClientRect();
+  m.innerHTML = '<button data-m="remove">不再学这一课</button><button data-m="cancel">取消</button>';
+  m.style.left = Math.min(x - ph.left, 200) + 'px';
+  m.style.top = Math.min(y - ph.top, 640) + 'px';
+  m.classList.add('on');
+  m.querySelector('[data-m="remove"]').onclick = function () {
+    m.classList.remove('on');
+    var t = S.today.filter(function (v) { return v.id === id; })[0];
+    S.today = S.today.filter(function (v) { return v.id !== id; });
+    render();
+    toast('已移出计划：' + taskTitle(t), function () { S.today.push(t); render(); });
+  };
+  m.querySelector('[data-m="cancel"]').onclick = function () { m.classList.remove('on'); };
+}
+document.addEventListener('pointerdown', function (e) {
+  if (!e.target.closest('#menu')) document.getElementById('menu').classList.remove('on');
+});
+
+/* ---------- 今日 ---------- */
+function renderHome() {
+  var p = pending(), todayList = activeToday(), total = todayList.length;
+  var done = todayList.filter(function (t) { return t.done; }).length;
+  var mins = p.reduce(function (a, t) { return a + t.min; }, 0);
+  var start = p[0];
+  var backN = todayList.filter(function (t) { return t.back && !t.done; }).length;
+
+  var h = '<div class="hd"><div><h2>晚上好，继续听一会儿</h2><div class="sub">12 月 11 日 · 周五</div></div></div>';
+
+  var pct = Math.min(100, Math.round(12 / S.goal * 100));
+  h += '<div class="card"><div class="rowline">' +
+    '<div class="ring" style="--p:' + pct + '"><div><b>12</b><span>/' + S.goal + '分</span></div></div>' +
+    '<div><div style="font-size:14px;font-weight:600">' + (12 >= S.goal ? '今日目标已达成' : '再听 ' + (S.goal - 12) + ' 分钟达标') + '</div>' +
+    '<div style="margin-top:6px"><span class="chip new">连续 6 天</span> <span class="chip skip">已学 37 课</span></div></div>' +
+    '</div></div>';
+
+  h += '<div class="plan-card" data-act="play-today">' +
+    '<div class="row"><span style="font-size:12px;opacity:.85">今日计划</span>' +
+    '<span style="margin-left:auto;font-size:11px;opacity:.9">' + done + ' / ' + total + ' 已完成</span></div>' +
+    '<div class="big">' + (p.length ? p.length + ' 项待听 · 约 ' + fmtMin(mins) : '今天的任务都听完了') + '</div>' +
+    '<div style="font-size:11px;opacity:.86">' + (start ? '从「' + esc(taskTitle(start)) + '」第 3 句继续' : '') + '</div>' +
+    '<div class="fluff">今天没有安排，点这里随便听听</div>' +
+    (backN ? '<div style="font-size:11px;color:#FFE0A3">补 ' + backN + ' 项</div>' +
+      '<div class="fluff" style="color:#FFE0A3">补听 ' + backN + ' 项已并入今天</div>' : '') +
+    '<div class="bar"><i style="width:' + (total ? done / total * 100 : 0) + '%"></i></div>' +
+    p.slice(0, 3).map(function (t) {
+      return '<div class="row" style="padding:3px 0"><span class="pill">' + stageLabel(t.stage) + '</span>' +
+        '<span style="margin-left:8px;font-size:12px;opacity:.92">' + esc(taskTitle(t)) + '</span></div>';
+    }).join('') +
+    (p.length > 3 ? '<div style="font-size:11px;opacity:.75">还有 ' + (p.length - 3) + ' 项</div>' : '') +
+    '<div class="row" style="margin-top:12px"><span style="font-size:10px;opacity:.7">共 2 门课 · 240 课</span>' +
+    '<span class="pill" style="margin-left:auto" data-act="go-plan">计划详情 ›</span></div></div>';
+
+  h += '<div class="card"><div class="rowline"><div style="flex:1">' +
+    '<div style="font-size:11px;color:var(--brand)">继续学习</div>' +
+    '<div style="font-size:17px;font-weight:700;margin-top:2px">Nice to meet you.</div>' +
+    '<div class="muted">新概念英语 第一册 · 第 3 课 · 第 12 句</div></div>' +
+    '<div style="width:44px;height:44px;border-radius:50%;background:var(--brand);display:grid;place-items:center;color:#fff">▶</div>' +
+    '</div></div>';
+
+  h += '<div class="card"><h3>我的课程 <span class="muted">3 门</span></h3>' +
+    Object.keys(COURSES).map(function (id) {
+      return '<div class="courses"><div class="c"><div class="n"><b>' + esc(COURSES[id].title) + '</b>' +
+        '<span class="muted">' + COURSES[id].total + ' 课 · 已学 ' + (id === 'nce1' ? 21 : id === 'nce2' ? 16 : 0) + '</span></div>' +
+        '<div style="width:70px" class="prog"><i style="width:' + (id === 'nce1' ? 15 : id === 'nce2' ? 17 : 0) + '%"></i></div></div></div>';
+    }).join('') + '</div>';
+
+  return h;
+}
+
+/* ---------- 计划 ---------- */
+function renderPlan() {
+  var p = pending();
+  var totalTasks = 240, doneTasks = 37;
+  var h = '<div class="hd"><div><h2>学习计划</h2><div class="sub">已完成 ' + doneTasks + ' / ' + totalTasks + ' 项</div></div>' +
+    '<div class="act"><button class="btn ghost sm" data-act="adjust">调整</button>' +
+    '<button class="btn ghost sm" data-act="reset">重新制定</button></div></div>' +
+    '<div class="fluff" style="padding:0 20px 10px">按艾宾浩斯曲线安排每天听什么</div>';
+
+  h += '<div class="card"><div style="font-size:13px;font-weight:600">整体进度 ' + doneTasks + ' / ' + totalTasks + '</div>' +
+    '<div class="prog" style="margin:8px 0 12px"><i style="width:' + (doneTasks / totalTasks * 100) + '%"></i></div>' +
+    '<div class="stat"><div><b>240</b><span>课程</span></div><div><b>80</b><span>首学天数</span></div>' +
+    '<div><b>' + S.dailyNew + '</b><span>每天新学</span></div><div><b>3月2日</b><span>结束于</span></div></div></div>';
+
+  h += '<div class="card"><h3>节奏</h3>' +
+    '<div style="display:flex;align-items:center;gap:10px;margin-bottom:10px">' +
+    '<div style="flex:1"><div style="font-size:13px">每日目标</div><div class="muted">' + S.goal + ' 分钟</div></div>' +
+    '<input type="range" min="5" max="60" step="5" value="' + S.goal + '" id="goal" style="width:150px"></div>' +
+    '<div style="display:flex;align-items:center;gap:10px">' +
+    '<div style="flex:1"><div style="font-size:13px">每天新学</div><div class="muted">' + S.dailyNew + ' 课</div></div>' +
+    '<button class="btn line sm" data-act="dn-1">−</button><b style="width:18px;text-align:center">' + S.dailyNew + '</b>' +
+    '<button class="btn line sm" data-act="dn+1">＋</button></div>' +
+    '<div class="fluff">每天新学 N 课 · 每天最多 12 项 · 复习间隔 1/2/4/7/15 天</div></div>';
+
+  h += '<div class="card"><div class="rowline"><div style="flex:1"><h3 style="margin:0">今日任务</h3>' +
+    '<div class="muted">' + (p.length ? p.length + ' 项待听' : '今天的任务都完成了') + '</div></div>' +
+    (p.length ? '<button class="btn" data-act="play-today">▶ 开始</button>' : '') +
+    '<button class="btn ghost sm" data-act="ahead">提前学</button></div>' +
+    '<div style="margin-top:8px">' + activeToday().map(taskRow).join('') + '</div>' +
+    '<div class="fluff">其中 1 项是之前没听完的，已并入今天</div>' +
+    '<div class="fluff">还有 2 项顺延到明天</div></div>';
+
+  h += '<div class="card"><div class="rowline"><h3 style="margin:0;flex:1">课程</h3>' +
+    '<button class="btn sm" data-act="add-course">＋ 加课程</button></div>' +
+    '<div class="courses" style="margin-top:6px">' +
+    S.planCourses.map(function (id) {
+      return '<div class="c"><div class="n"><b>' + esc(COURSES[id].title) + '</b>' +
+        '<span class="muted">' + COURSES[id].total + ' 课 · 已学 ' + (id === 'nce1' ? 21 : 16) + '</span></div>' +
+        '<button class="btn ghost sm" data-rm="' + id + '">移出</button></div>';
+    }).join('') + '</div>' +
+    (S.removedCourses.length ? '<div style="border-top:1px solid var(--line);margin-top:8px;padding-top:8px">' +
+      '<div class="muted" style="margin-bottom:4px">已移出 ' + S.removedCourses.length + ' 门</div>' +
+      S.removedCourses.map(function (id) {
+        return '<div class="c" style="display:flex;align-items:center;gap:8px;padding:4px 0">' +
+          '<span style="flex:1;font-size:13px;color:var(--muted)">' + esc(COURSES[id].title) + '</span>' +
+          '<button class="btn ghost sm" data-restore="' + id + '">恢复</button></div>';
+      }).join('') + '</div>' : '') + '</div>';
+
+  h += '<div style="padding:4px 20px 8px;font-size:12px;color:var(--muted)">接下来 7 天</div>' +
+    '<div class="days">' + S.days.map(function (d, i) {
+      return '<div class="day' + (i === S.selDay ? ' on' : '') + '" data-day="' + i + '">' +
+        '<small>' + d.label + '</small><b>' + d.d + '</b><em>' + d.n + ' 项</em></div>';
+    }).join('') + '</div>';
+  var day = S.days[S.selDay];
+  h += '<div class="card"><h3>' + day.label + ' · ' + day.n + ' 项</h3>' +
+    (S.selDay === 0 ? activeToday().map(taskRow).join('')
+      : '<div class="muted">首学 2 · 复习 2 · 约 ' + (day.n * 5) + ' 分钟</div>') + '</div>';
+
+  h += '<div class="card fluff" style="display:block"><h3>排程规则</h3>' +
+    '<div>· 每学完一课，会在第 1 / 2 / 4 / 7 / 15 天各复习一次。</div>' +
+    '<div>· 复习日按首学日推算，改参数只影响还没发生的安排。</div>' +
+    '<div>· 某天超过 12 项时，多出的复习顺延到次日。</div>' +
+    '<div>· 课程清单在创建时定格；之后再导入新课程不会打乱已有进度。</div></div>';
+  return h;
+}
+
+/* ---------- 我的：学习记录格子 ---------- */
+var CELLS = (function () {
+  var out = [], today = new Date(2026, 11, 11);
+  var end = new Date(today); end.setDate(end.getDate() + (7 - ((today.getDay() + 6) % 7) - 1));
+  var start = new Date(end); start.setDate(start.getDate() - 26 * 7 + 1);
+  var seed = 7;
+  function rnd() { seed = (seed * 1103515245 + 12345) % 2147483648; return seed / 2147483648; }
+  for (var i = 0; i < 26 * 7; i++) {
+    var d = new Date(start); d.setDate(start.getDate() + i);
+    var r = rnd();
+    var sec = r < 0.32 ? 0 : Math.round(rnd() * 3000);
+    if (d > today) sec = -1;
+    if (d.toDateString() === today.toDateString()) sec = 12 * 60;
+    out.push({ date: d, sec: sec });
+  }
+  return out;
+})();
+
+function cellColor(sec, goalSec) {
+  if (sec < 0) return null;
+  if (sec <= 0) return '#EEF0F6';
+  var r = sec / Math.max(goalSec, 600);
+  if (r >= 1) return '#4B50C8';
+  if (r >= 2 / 3) return '#9EA3EC';
+  if (r >= 1 / 3) return '#C4C8F5';
+  return '#E3E5FA';
+}
+function oldColor(sec, goalSec) {
+  if (sec <= 0) return '#E9EBF2';
+  var r = sec / Math.max(goalSec, 600);
+  if (r < 0.25) return '#D9DCF7';
+  if (r < 0.6) return '#B0B6EF';
+  if (r < 1.0) return '#8389E4';
+  if (r < 1.8) return '#6267D6';
+  return '#4146B4';
+}
+function dayText(d) { return (d.getMonth() + 1) + '月' + d.getDate() + '日'; }
+
+function renderGridNew() {
+  var goalSec = S.goal * 60, cols = 26, wk = ['一', '', '三', '', '五', '', '日'];
+  var todayStr = new Date(2026, 11, 11).toDateString();
+  var h = '<div class="gridwrap"><div style="display:inline-block">';
+
+  h += '<div class="months">';
+  var lastMon = -1;
+  for (var w = 0; w < cols; w++) {
+    var m = CELLS[w * 7].date.getMonth();
+    h += '<span>' + (m !== lastMon ? (m + 1) + '月' : '') + '</span>';
+    lastMon = m;
+  }
+  h += '</div><div class="rows"><div class="wklabels">' +
+    wk.map(function (x) { return '<span>' + x + '</span>'; }).join('') + '</div>';
+
+  for (var w2 = 0; w2 < cols; w2++) {
+    h += '<div class="week">';
+    for (var d = 0; d < 7; d++) {
+      var c = CELLS[w2 * 7 + d];
+      var isToday = c.sec >= 0 && c.date.toDateString() === todayStr;
+      var cls = 'cell' + (c.sec < 0 ? ' future' : '') + (isToday ? ' today' : '') + (S.selCell === c ? ' sel' : '');
+      h += '<i class="' + cls + '" data-cell="' + (w2 * 7 + d) + '" style="' +
+        (c.sec < 0 ? '' : 'background:' + cellColor(c.sec, goalSec)) + '"></i>';
+    }
+    h += '</div>';
+  }
+  h += '</div></div></div>';
+  var sel = S.selCell || CELLS.filter(function (c) { return c.date.toDateString() === todayStr; })[0];
+  h += '<div class="muted" style="margin-top:10px">' + dayText(sel.date) + ' · ' +
+    (sel.sec < 0 ? '还没到' : sel.sec > 0 ? Math.round(sel.sec / 60) + ' 分钟' + (sel.sec >= goalSec ? ' · 达标' : '') : '没学') + '</div>';
+  return h;
+}
+function renderGridOld() {
+  var goalSec = S.goal * 60, h = '<div class="oldgrid">';
+  for (var i = 12 * 7; i < 26 * 7; i++) {
+    var c = CELLS[i];
+    h += '<i style="background:' + oldColor(Math.max(c.sec, 0), goalSec) + '"></i>';
+  }
+  h += '</div><div class="legend">少' +
+    [0, 300, 900, 1800, 3600].map(function (s) { return '<i style="background:' + oldColor(s, goalSec) + '"></i>'; }).join('') +
+    '多</div>';
+  return h;
+}
+
+function renderMe() {
+  var h = '<div class="hd"><div><h2>我的</h2>' +
+    '<div class="sub fluff">本机数据 · 可同步到资源站</div></div>' +
+    '<div class="act"><button class="btn ghost sm">⚙</button></div></div>';
+
+  h += '<div class="card"><h3>学习记录</h3>' +
+    '<div class="fluff" style="margin-bottom:12px">每格 = 一天，颜色越深代表当天听得越久</div>' +
+    (S.mode === 'after' ? renderGridNew() : renderGridOld()) + '</div>';
+
+  h += '<div class="card"><div class="stat" style="margin-bottom:14px">' +
+    '<div><b>6 天</b><span>连续天数</span></div><div><b>41 天</b><span>累计天数</span></div><div><b>18 时 20 分</b><span>总时长</span></div></div>' +
+    '<div class="stat"><div><b>37 课</b><span>已完成</span></div><div><b>12 条</b><span>收藏</span></div><div><b>9 课</b><span>离线</span></div></div></div>';
+
+  h += '<div class="card" style="padding:6px 16px">' +
+    [['App 更新', '点一下直接检查新版本'], ['意见反馈', '写反馈 / 查看回复'], ['存储空间', '占用与清理'],
+     ['设置', '媒体键 / 隐私 / 蓝牙 / 逐句'], ['缓存管理', '下载与清理离线音频'], ['关于内容', '课程包来源与版权']]
+    .map(function (x) {
+      return '<div style="display:flex;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)">' +
+        '<div style="flex:1"><div style="font-size:15px;font-weight:600">' + x[0] + '</div>' +
+        '<div class="fluff">' + x[1] + '</div></div><span class="muted">›</span></div>';
+    }).join('') + '</div>';
+  return h;
+}
+
+/* ---------- 渲染 ---------- */
+function render() {
+  var s = document.getElementById('screen');
+  s.innerHTML = S.tab === 'home' ? renderHome() : S.tab === 'plan' ? renderPlan() : renderMe();
+  document.body.className = S.mode;
+  document.querySelectorAll('#tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === S.tab); });
+  document.querySelectorAll('#mode button').forEach(function (b) { b.classList.toggle('on', b.dataset.mode === S.mode); });
+  bindTasks(s);
+  bindActs(s);
+  var g = s.querySelector('#goal');
+  if (g) g.addEventListener('input', function () { S.goal = +g.value; render(); });
+  var wrap = s.querySelector('.gridwrap');
+  if (wrap) wrap.scrollLeft = wrap.scrollWidth;
+}
+
+function bindActs(s) {
+  s.querySelectorAll('[data-act]').forEach(function (n) {
+    n.addEventListener('click', function (e) {
+      e.stopPropagation();
+      var a = n.dataset.act;
+      if (a === 'play-today') toast('播放今日队列：从「' + (pending()[0] ? taskTitle(pending()[0]) : '第一项') + '」开始');
+      else if (a === 'go-plan') { S.tab = 'plan'; render(); }
+      else if (a === 'ahead') toast('提前学：把明天的安排滚到今天');
+      else if (a === 'adjust') modal('<h4>调整计划节奏</h4><div class="muted" style="margin-bottom:10px">每天新学 / 每天最多 / 复习强度</div>' +
+        '<div class="fluff" style="margin-bottom:10px">改参数会用新节奏重排所有日程；已完成的记录仍保留，但历史日期也会跟着变。</div>' +
+        '<button class="btn" style="width:100%" data-close>保存</button>');
+      else if (a === 'reset') modal('<h4>重新制定计划</h4><div class="muted" style="margin-bottom:12px">已完成的复习记录会被清空，日程按新参数重排。</div>' +
+        '<button class="btn danger" style="width:100%" data-close>确认清空</button>');
+      else if (a === 'dn-1') { S.dailyNew = Math.max(1, S.dailyNew - 1); render(); }
+      else if (a === 'dn+1') { S.dailyNew = Math.min(10, S.dailyNew + 1); render(); }
+      else if (a === 'add-course') {
+        var can = Object.keys(COURSES).filter(function (id) { return S.planCourses.indexOf(id) < 0; });
+        if (!can.length) { toast('所有课程都在计划里了'); return; }
+        modal('<h4>加课程</h4><div class="muted" style="margin-bottom:8px">追加到日程末尾，不打乱已有安排</div>' +
+          can.map(function (id) {
+            return '<div class="opt" data-pick="' + id + '"><span class="circle"></span><div><div style="font-size:13px">' +
+              esc(COURSES[id].title) + '</div><div class="muted">' + COURSES[id].total + ' 课</div></div></div>';
+          }).join('') + '<button class="btn line" style="width:100%;margin-top:8px" data-close>取消</button>');
+      }
+      var pick;
+      document.querySelectorAll('[data-pick]').forEach(function (o) {
+        o.addEventListener('click', function () {
+          var id = o.dataset.pick;
+          S.removedCourses = S.removedCourses.filter(function (x) { return x !== id; });
+          S.planCourses.push(id);
+          closeModal(); render();
+          toast('已加入：' + COURSES[id].title + '，排在日程末尾');
+        });
+      });
+      document.querySelectorAll('[data-close]').forEach(function (b) { b.addEventListener('click', closeModal); });
+    });
+  });
+  s.querySelectorAll('[data-rm]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var id = b.dataset.rm;
+      modal('<h4>移出「' + esc(COURSES[id].title) + '」</h4>' +
+        '<div class="muted" style="margin-bottom:12px">移出后不再排进日程，已学记录保留，可随时恢复。</div>' +
+        '<button class="btn danger" style="width:100%" id="do-rm">移出计划</button>' +
+        '<button class="btn line" style="width:100%;margin-top:8px" data-close>取消</button>');
+      document.getElementById('do-rm').onclick = function () {
+        S.planCourses = S.planCourses.filter(function (x) { return x !== id; });
+        if (S.removedCourses.indexOf(id) < 0) S.removedCourses.push(id);
+        closeModal(); render();
+        toast('已移出：' + COURSES[id].title, function () {
+          S.planCourses.push(id);
+          S.removedCourses = S.removedCourses.filter(function (x) { return x !== id; });
+          render();
+        });
+      };
+      document.querySelectorAll('[data-close]').forEach(function (b2) { b2.addEventListener('click', closeModal); });
+    });
+  });
+  s.querySelectorAll('[data-restore]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      var id = b.dataset.restore;
+      S.removedCourses = S.removedCourses.filter(function (x) { return x !== id; });
+      S.planCourses.push(id); render();
+      toast('已恢复：' + COURSES[id].title + '，进度还在');
+    });
+  });
+  s.querySelectorAll('[data-day]').forEach(function (b) {
+    b.addEventListener('click', function () { S.selDay = +b.dataset.day; render(); });
+  });
+  s.querySelectorAll('[data-cell]').forEach(function (c) {
+    c.addEventListener('click', function () {
+      var cell = CELLS[+c.dataset.cell];
+      if (cell.sec < 0) return;
+      S.selCell = cell; render();
+    });
+  });
+}
+
+document.getElementById('tabs').addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b) return;
+  S.tab = b.dataset.tab; render();
+});
+document.getElementById('mode').addEventListener('click', function (e) {
+  var b = e.target.closest('button'); if (!b) return;
+  S.mode = b.dataset.mode; render();
+});
+document.getElementById('modal').addEventListener('click', function (e) {
+  if (e.target.id === 'modal') closeModal();
+});
+render();
+</script>
+</body>
+</html>

@@ -1,0 +1,754 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Lingua · Kotlin 原生重写 · UI 方向原型</title>
+<link rel="icon" href="data:,">
+<!--
+  PROTOTYPE — THROWAWAY · 一次性 UI 原型，验证完即删除，不进生产包、不被 Service Worker 缓存。
+  问题：Kotlin / Jetpack Compose 原生重写后，主界面应该长什么样？
+  三个结构完全不同的方向，?variant=A|B|C 切换，底部浮动条与 ← → 键切换。
+  数据是真实项目形状（新概念一册 Lesson 1 / 11 句 / 播单 / 收藏 / 本地制作），只读，不接后端。
+  设计吸收了上一轮状态机原型的结论：内容寻址 id、SAF 复制进私有目录、生成前预取 duration、来源引用可回跳。
+-->
+<style>
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Hiragino Sans GB","Microsoft YaHei",system-ui,sans-serif;
+  color:#1b1e26;-webkit-font-smoothing:antialiased;
+  background:#eceef4;
+  background-image:radial-gradient(1100px 620px at 72% 8%,#ffffff 0%,rgba(255,255,255,0) 70%),
+                   radial-gradient(760px 520px at 12% 92%,#e3e7f7 0%,rgba(227,231,247,0) 72%);
+}
+button{font:inherit;cursor:pointer;border:0;background:none;color:inherit}
+svg{display:block}
+.stage{min-height:100vh;display:grid;grid-template-columns:352px 1fr;gap:56px;align-items:center;justify-items:center;padding:44px 56px}
+.brief{width:100%;max-width:352px}
+.b-tag{display:inline-flex;align-items:center;gap:7px;font-size:11px;letter-spacing:.14em;text-transform:uppercase;
+  color:#5c6274;background:#fff;border:1px solid #dfe2ec;border-radius:999px;padding:7px 12px}
+.b-tag i{width:6px;height:6px;border-radius:50%;background:#6a6ce0;display:block}
+.brief h1{font-size:27px;line-height:1.34;letter-spacing:-.02em;margin:22px 0 8px;font-weight:650}
+.brief>p{font-size:13px;line-height:1.75;color:#6b7182;margin:0 0 26px}
+.b-card{background:#fff;border:1px solid #e3e6ef;border-radius:20px;padding:22px;box-shadow:0 12px 34px rgba(30,38,70,.06)}
+.b-card .k{font-size:11px;letter-spacing:.12em;color:#8a8fa1;text-transform:uppercase}
+.b-card h2{font-size:19px;margin:9px 0 8px;font-weight:650;letter-spacing:-.01em}
+.b-card .desc{font-size:13px;line-height:1.7;color:#5f6577;margin:0 0 18px}
+.b-card ul{list-style:none;padding:0;margin:0 0 18px}
+.b-card li{font-size:12.5px;line-height:1.65;color:#404656;padding:7px 0 7px 18px;position:relative;border-top:1px solid #f0f1f6}
+.b-card li:first-child{border-top:0}
+.b-card li::before{content:"";position:absolute;left:2px;top:15px;width:6px;height:6px;border-radius:2px;background:#8f92e8}
+.b-note{font-size:11.5px;line-height:1.65;color:#6f7488;background:#f6f7fb;border-radius:12px;padding:11px 13px}
+.b-note b{color:#3d4252;font-weight:600}
+.b-picks{display:flex;gap:8px;margin-top:20px}
+.b-picks button{flex:1;text-align:left;border:1px solid #dfe2ec;background:#fff;border-radius:13px;padding:10px 11px;font-size:11.5px;color:#6b7182;transition:.18s}
+.b-picks button span{display:block;font-size:12.5px;color:#262b38;font-weight:600;margin-bottom:3px}
+.b-picks button.on{border-color:#6a6ce0;background:#f1f1ff;color:#5a5cc8;box-shadow:0 4px 14px rgba(106,108,224,.16)}
+.b-contract{margin-top:22px;font-size:11.5px;line-height:1.8;color:#7a8092;border-top:1px solid #dfe2ec;padding-top:16px}
+.b-contract b{color:#4b5060}
+
+.device-wrap{display:flex;align-items:center;justify-content:center}
+.device{width:412px;height:868px;border-radius:48px;background:#101218;padding:9px;flex:none;
+  box-shadow:0 44px 96px rgba(24,30,55,.26),0 8px 22px rgba(20,24,40,.14),inset 0 0 0 1px #2c303b}
+.screen{position:relative;width:100%;height:100%;border-radius:40px;overflow:hidden;display:flex;flex-direction:column;background:#fff}
+.statusbar{height:36px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 24px;font-size:12px;font-weight:650;letter-spacing:.01em;position:relative;z-index:5}
+.statusbar .sb-icons{display:flex;align-items:center;gap:6px}
+.statusbar svg{width:14px;height:14px}
+.gesture{position:absolute;bottom:9px;left:50%;transform:translateX(-50%);width:112px;height:4px;border-radius:4px;background:currentColor;opacity:.32;z-index:6}
+.app{flex:1;min-height:0;overflow:auto;display:none;position:relative;scrollbar-width:none}
+.app::-webkit-scrollbar{display:none}
+.app.on{display:flex;flex-direction:column;animation:fade .34s ease both}
+@keyframes fade{from{opacity:0;transform:translateY(7px)}to{opacity:1;transform:none}}
+body[data-variant="B"] .screen{background:#0b0f17;color:#f4f6ff}
+body[data-variant="B"] .gesture{background:#fff;opacity:.4}
+body[data-variant="A"] .statusbar{color:#262a3a}
+body[data-variant="B"] .statusbar{color:#e8ecfa}
+body[data-variant="C"] .statusbar{color:#333830}
+@media (max-height:960px){.device{transform:scale(.9)}}
+@media (max-height:840px){.device{transform:scale(.78)}}
+@media (max-width:1020px){.stage{grid-template-columns:1fr;gap:26px;padding:30px}.brief{max-width:520px;order:2}.device-wrap{order:1}}
+
+/* ---------- 浮动切换条：与被测设计明显区分 ---------- */
+.switcher{position:fixed;top:24px;right:32px;bottom:auto;left:auto;transform:none;z-index:50;display:flex;align-items:center;gap:4px;
+  background:#141821;color:#fff;border-radius:999px;padding:6px;box-shadow:0 14px 38px rgba(12,16,28,.34);border:1px solid #343b4d}
+.switcher button{width:34px;height:34px;border-radius:50%;font-size:19px;line-height:1;color:#c9cfdf;display:grid;place-items:center;transition:.15s}
+.switcher button:hover{background:#2a3244;color:#fff}
+.sw-label{min-width:214px;text-align:center;padding:0 8px;display:flex;align-items:center;justify-content:center;gap:9px}
+.sw-label b{font-size:11px;letter-spacing:.1em;background:#6a6ce0;border-radius:6px;padding:3px 7px}
+.sw-label span{font-size:12.5px;font-weight:600;letter-spacing:.01em}
+
+
+/* ================= A · 今日卡片流（Material You） ================= */
+.va{background:linear-gradient(168deg,#f8f5ff 0%,#f1f4ff 46%,#eef2ff 100%);padding:8px 20px 18px;color:#22253a}
+.va-head{display:flex;align-items:flex-start;justify-content:space-between;padding:14px 4px 20px}
+.va-day{font-size:11.5px;letter-spacing:.1em;color:#7b7fa5;text-transform:uppercase;margin-bottom:8px}
+.va-head h1{font-size:26px;line-height:1.32;letter-spacing:-.025em;margin:0;font-weight:680}
+.va-avatar{width:39px;height:39px;border-radius:50%;background:linear-gradient(140deg,#7b7ce6,#a98be8);color:#fff;display:grid;place-items:center;font-size:15px;font-weight:700;box-shadow:0 6px 16px rgba(110,105,220,.3)}
+.va-goal{background:#fff;border-radius:26px;padding:18px;display:flex;align-items:center;gap:18px;box-shadow:0 12px 30px rgba(80,86,150,.09)}
+.va-ring{width:86px;height:86px;flex:none;position:relative}
+.va-ring svg{width:86px;height:86px;transform:rotate(-90deg)}
+.va-ring .track{fill:none;stroke:#ececfb;stroke-width:8}
+.va-ring .fill{fill:none;stroke:url(#ag);stroke-width:8;stroke-linecap:round;stroke-dasharray:226;stroke-dashoffset:52}
+.va-ring .txt{position:absolute;inset:0;display:grid;place-content:center;text-align:center}
+.va-ring .txt b{font-size:23px;line-height:1;letter-spacing:-.03em}
+.va-ring .txt span{font-size:10px;color:#8a8fa8;margin-top:3px}
+.va-goal-info .pill{display:inline-block;font-size:10.5px;font-weight:650;color:#4d53c4;background:#eeeefe;border-radius:999px;padding:5px 10px}
+.va-goal-info h3{font-size:15px;margin:9px 0 4px;font-weight:650}
+.va-goal-info p{font-size:11px;line-height:1.6;color:#8b90a5;margin:0}
+.va-continue{background:#fff;border-radius:26px;margin-top:14px;overflow:hidden;box-shadow:0 14px 34px rgba(80,86,150,.1)}
+.va-cover{height:104px;background:linear-gradient(120deg,#5f61d5,#8f7ce6 52%,#c3a4ef);position:relative;overflow:hidden}
+.va-cover::after{content:"";position:absolute;inset:0;background:radial-gradient(300px 120px at 78% 10%,rgba(255,255,255,.28),transparent 70%)}
+.va-cover svg{position:absolute;left:0;bottom:0;width:100%;height:70px;opacity:.42}
+.va-cover .lab{position:absolute;left:18px;top:16px;font-size:10.5px;letter-spacing:.14em;color:rgba(255,255,255,.86);text-transform:uppercase}
+.va-cbody{padding:16px 18px 18px}
+.va-cbody h2{font-size:19px;margin:0 0 3px;letter-spacing:-.02em;font-weight:670}
+.va-cbody .sub{font-size:11.5px;color:#8b90a5;margin:0 0 14px}
+.va-line{height:5px;border-radius:5px;background:#eef0f8;overflow:hidden}
+.va-line i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#6365da,#a28be9)}
+.va-cfoot{display:flex;align-items:center;justify-content:space-between;margin-top:14px}
+.va-cfoot span{font-size:11px;color:#8b90a5}
+.va-cfoot button{background:#2f3159;color:#fff;border-radius:999px;padding:10px 17px;font-size:12px;font-weight:600;box-shadow:0 6px 14px rgba(47,49,89,.22)}
+.va-tabs{display:flex;gap:8px;margin:20px 2px 12px}
+.va-tabs button{font-size:11.5px;font-weight:600;color:#7b80a0;background:#fff;border-radius:999px;padding:8px 14px;border:1px solid #e8e9f6}
+.va-tabs button.on{background:#5f61d5;color:#fff;border-color:#5f61d5;box-shadow:0 5px 13px rgba(95,97,213,.25)}
+.va-list{display:flex;flex-direction:column;gap:9px}
+.va-row{background:rgba(255,255,255,.84);border-radius:18px;padding:13px 14px;display:flex;align-items:center;gap:12px}
+.va-ic{width:36px;height:36px;border-radius:12px;flex:none;display:grid;place-items:center;background:#eeeeff;color:#5f61d5}
+.va-ic.alt{background:#eaf6f1;color:#3f8d74}
+.va-row .t{flex:1;min-width:0}
+.va-row .t b{display:block;font-size:12.5px;font-weight:650}
+.va-row .t small{display:block;font-size:10.5px;color:#9398ad;margin-top:3px}
+.va-row .n{font-size:11px;color:#8b90a5;font-variant-numeric:tabular-nums}
+.va-nav{margin-top:auto;display:flex;justify-content:space-around;align-items:center;padding:14px 6px 22px;background:rgba(255,255,255,.78);border-radius:22px 22px 0 0}
+.va-nav div{display:grid;place-items:center;gap:5px;font-size:9.5px;color:#9a9fb4;width:56px}
+.va-nav div.on{color:#5f61d5}
+.va-nav .np{width:44px;height:24px;border-radius:999px;display:grid;place-items:center}
+.va-nav div.on .np{background:#e7e7ff}
+.va-nav svg{width:17px;height:17px}
+
+/* ================= B · 沉浸播放（暗色，播放器优先） ================= */
+.vb{background:radial-gradient(680px 420px at 50% 34%,#1c2740 0%,#111827 46%,#0a0e16 100%);color:#f2f5ff;padding:6px 22px 20px}
+.vb-top{display:flex;align-items:center;gap:12px;padding:12px 0 6px}
+.vb-top .ib{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#aab3c9}
+.vb-top .mid{flex:1;text-align:center}
+.vb-top small{display:block;font-size:10px;color:#8d97ae;letter-spacing:.06em}
+.vb-top b{display:block;font-size:12.5px;font-weight:600;margin-top:3px}
+.vb-center{flex:1;min-height:250px;display:flex;flex-direction:column;justify-content:center;gap:26px;padding:10px 2px}
+.vb-prev,.vb-next{font-size:13px;line-height:1.6;color:#6e7891;margin:0;text-align:center}
+.vb-prev span,.vb-next span{display:block;font-size:10.5px;color:#4f596f;margin-top:3px}
+.vb-cur{text-align:center}
+.vb-en{font-size:31px;line-height:1.36;letter-spacing:-.025em;font-weight:600;margin:0;color:#fbfcff}
+.vb-en .w{color:#c6cfe4;transition:.2s}
+.vb-en .w.hl{color:#fff;background:linear-gradient(180deg,rgba(138,180,255,0) 58%,rgba(138,180,255,.42) 58%);border-radius:3px}
+.vb-zh{font-size:14px;color:#9fb2d4;margin:14px 0 0;letter-spacing:.02em}
+.vb-wave{height:76px;display:flex;align-items:center;gap:2.5px;padding:0 2px;margin-top:4px}
+.vb-wave i{flex:1;border-radius:3px;background:#313d55;min-width:2px;transition:background .2s}
+.vb-wave i.done{background:linear-gradient(180deg,#8ab4ff,#5b7fe0)}
+.vb-wave i.cur{background:#dbe7ff;box-shadow:0 0 12px rgba(166,199,255,.7)}
+.vb-time{display:flex;justify-content:space-between;font-size:10.5px;color:#7d879e;font-variant-numeric:tabular-nums;margin-top:9px}
+.vb-ctrl{display:flex;align-items:center;justify-content:center;gap:16px;margin-top:20px}
+.vb-ctrl .s{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;color:#aeb8cf}
+.vb-ctrl .s svg{width:19px;height:19px}
+.vb-ctrl .play{width:66px;height:66px;border-radius:50%;background:#f4f7ff;color:#14203a;display:grid;place-items:center;
+  box-shadow:0 10px 30px rgba(150,185,255,.3),0 0 0 7px rgba(255,255,255,.05)}
+.vb-ctrl .play svg{width:26px;height:26px}
+.vb-chips{display:flex;justify-content:center;gap:7px;margin-top:18px;flex-wrap:wrap}
+.vb-chips span{font-size:10.5px;color:#aeb9d0;border:1px solid #2c3750;border-radius:999px;padding:7px 11px;background:rgba(255,255,255,.03)}
+.vb-chips span.on{border-color:#5d79b8;color:#dce7ff;background:rgba(110,145,220,.14)}
+.vb-queue{margin-top:auto;border-top:1px solid #222c40;padding:14px 2px 14px;display:flex;align-items:center;gap:12px}
+.vb-handle{width:24px;height:3px;border-radius:3px;background:#3a455e;position:absolute;top:0;left:50%;transform:translateX(-50%)}
+.vb-queue .q{flex:1;min-width:0}
+.vb-queue .q small{font-size:10px;color:#7d879e;display:block}
+.vb-queue .q b{font-size:11.5px;font-weight:550;display:block;margin-top:4px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.vb-queue .qi{width:30px;height:30px;border-radius:9px;background:#1c273c;display:grid;place-items:center;color:#8fa6ce}
+
+/* ---------- B · 细化：六个屏共享同一套暗色语言 ---------- */
+.vb{padding:0}
+.vb-screens{flex:1;min-height:0;display:flex;flex-direction:column}
+.vb-screen{display:none;flex:1;min-height:0;flex-direction:column;padding:6px 22px 20px;overflow:auto;scrollbar-width:none}
+.vb-screen::-webkit-scrollbar{display:none}
+.vb-screen.on{display:flex;animation:fade .3s ease both}
+.vb-h{display:flex;align-items:center;gap:12px;padding:12px 0 18px;flex:none}
+.vb-h .ib{width:34px;height:34px;border-radius:50%;display:grid;place-items:center;color:#aab3c9}
+.vb-h .ib:hover,.vb-top .ib:hover{background:#1c2740}
+.vb-h h2{font-size:18px;font-weight:620;letter-spacing:-.01em;margin:0;flex:1}
+.vb-h .r{font-size:10.5px;color:#7d879e;letter-spacing:.06em}
+.vb-sec{font-size:10px;letter-spacing:.18em;color:#6d7892;margin:13px 0 8px;text-transform:uppercase}
+.vb-rule{height:1px;background:#222c40;margin:12px 0}
+.vb-hero{font-size:52px;line-height:1.05;letter-spacing:-.05em;font-weight:600;margin:0;color:#f4f7ff}
+.vb-hero em{font-style:normal;background:linear-gradient(120deg,#8ab4ff,#a9d8ff);-webkit-background-clip:text;background-clip:text;color:transparent}
+.vb-hero-sub{font-size:11.5px;line-height:1.7;color:#8d97ae;margin:9px 0 0}
+.vb-bar{height:5px;border-radius:5px;background:#1e2839;overflow:hidden;margin:12px 0 7px}
+.vb-bar i{display:block;height:100%;border-radius:5px;background:linear-gradient(90deg,#5b7fe0,#8ab4ff)}
+.vb-bar.sm{height:3px;margin:9px 0 0}
+.vb-kv{display:flex;justify-content:space-between;gap:10px;font-size:10.5px;color:#7d879e;font-variant-numeric:tabular-nums}
+.vb-grid7{display:grid;grid-template-columns:repeat(7,1fr);gap:7px;margin-top:10px}
+.vb-grid7 div{aspect-ratio:1;border-radius:8px;background:#1b2434;display:grid;place-items:center;font-size:9px;color:#5f6a80}
+.vb-grid7 div.l1{background:#22334f;color:#9ab3d8}
+.vb-grid7 div.l2{background:#2d4a78;color:#c3d8f5}
+.vb-grid7 div.l3{background:linear-gradient(150deg,#5b7fe0,#8ab4ff);color:#0d1525;font-weight:650}
+.vb-grid7 div.today{outline:1.5px solid #8ab4ff;outline-offset:2px}
+.vb-week{display:flex;justify-content:space-between;font-size:9px;color:#5f6a80;margin-top:9px}
+.vb-bars{height:76px;display:flex;align-items:flex-end;gap:7px;margin-top:16px}
+.vb-bars i{flex:1;border-radius:4px 4px 2px 2px;background:#23324a;position:relative}
+.vb-bars i.on{background:linear-gradient(180deg,#8ab4ff,#4d70c8)}
+.vb-bars i span{position:absolute;top:-14px;left:0;right:0;text-align:center;font-size:8.5px;color:#7d879e}
+.vb-list{display:flex;flex-direction:column}
+.vb-lrow{display:flex;align-items:center;gap:12px;padding:13px 0;border-top:1px solid #222c40}
+.vb-lrow:first-child{border-top:0}
+.vb-lrow .t{flex:1;min-width:0}
+.vb-lrow .t b{display:block;font-size:12px;font-weight:560;color:#e8edfa}
+.vb-lrow .t small{display:block;font-size:10px;color:#75809a;margin-top:4px;line-height:1.5}
+.vb-lrow .v{font-size:11px;color:#9fb2d4;font-variant-numeric:tabular-nums;white-space:nowrap}
+.vb-lrow .tag{font-size:9.5px;color:#8fa6ce;border:1px solid #2c3750;border-radius:999px;padding:3px 8px;white-space:nowrap}
+.vb-lrow .off{font-size:9px;color:#6f9c86;border:1px solid #2d4a41;border-radius:999px;padding:3px 7px}
+.vb-dots{display:flex;gap:5px;margin-top:13px;flex-wrap:wrap}
+.vb-dots i{width:8px;height:8px;border-radius:50%;background:#243047}
+.vb-dots i.on{background:#8ab4ff}
+.vb-dots i.cur{background:#dbe7ff;box-shadow:0 0 9px rgba(166,199,255,.65)}
+.vb-stats3{display:grid;grid-template-columns:repeat(3,1fr);gap:1px;background:#222c40;border:1px solid #222c40;border-radius:12px;overflow:hidden;margin-top:14px}
+.vb-stats3 div{background:#0f1622;padding:13px 8px;text-align:center}
+.vb-stats3 b{display:block;font-size:17px;font-weight:600;color:#dce7ff;font-variant-numeric:tabular-nums}
+.vb-stats3 small{display:block;font-size:9.5px;color:#6d7892;margin-top:4px}
+.vb-time-line{position:relative;padding-left:18px;margin-top:8px}
+.vb-time-line::before{content:"";position:absolute;left:4px;top:8px;bottom:8px;width:1px;background:#2a3852}
+.vb-tl{position:relative;padding:10px 0}
+.vb-tl::before{content:"";position:absolute;left:-18px;top:15px;width:7px;height:7px;border-radius:50%;background:#5b7fe0}
+.vb-tl b{font-size:11.5px;font-weight:560;color:#dbe4f5;display:block}
+.vb-tl small{font-size:10px;color:#6d7892;display:block;margin-top:4px}
+.vb-search{height:38px;border:1px solid #2c3750;border-radius:11px;display:flex;align-items:center;gap:9px;padding:0 12px;color:#75809a;background:rgba(255,255,255,.02)}
+.vb-search svg{width:15px;height:15px;flex:none}
+.vb-search span{font-size:11.5px}
+.vb-fchips{display:flex;gap:7px;margin:14px 0 6px;flex-wrap:wrap}
+.vb-fchips span{font-size:10px;color:#97a3bb;border:1px solid #2c3750;border-radius:999px;padding:6px 10px}
+.vb-fchips span.on{color:#dce7ff;border-color:#5d79b8;background:rgba(110,145,220,.14)}
+.vb-group{font-size:10px;letter-spacing:.14em;color:#6d7892;text-transform:uppercase;margin:18px 0 4px;display:flex;justify-content:space-between}
+.vb-fab{position:absolute;right:20px;bottom:28px;background:linear-gradient(140deg,#6d92e6,#8ab4ff);color:#0d1525;border-radius:999px;padding:12px 16px;font-size:11.5px;font-weight:650;box-shadow:0 12px 28px rgba(91,127,224,.35);display:flex;align-items:center;gap:7px;z-index:3}
+.vb-fab svg{width:14px;height:14px}
+.vb-plhead{border:1px solid #2c3750;border-radius:14px;padding:15px;margin-top:6px;background:rgba(110,145,220,.06)}
+.vb-plhead .r1{display:flex;justify-content:space-between;align-items:center}
+.vb-plhead h3{font-size:15px;margin:0;font-weight:600}
+.vb-plhead small{font-size:10px;color:#8d97ae}
+.vb-plrow{display:flex;gap:11px;padding:13px 0;border-top:1px solid #222c40;align-items:flex-start}
+.vb-plrow .idx{width:20px;flex:none;font-size:10px;color:#6d7892;padding-top:2px;font-variant-numeric:tabular-nums}
+.vb-plrow.on .idx{color:#8ab4ff}
+.vb-plrow .t{flex:1;min-width:0}
+.vb-plrow .t b{font-size:12px;color:#e8edfa;font-weight:560}
+.vb-plrow.on .t b{color:#bcd4ff}
+.vb-plrow .t small{font-size:9.5px;color:#6d7892;margin-top:4px;display:block}
+.vb-plrow .acts{font-size:11px;color:#5f6a80;white-space:nowrap}
+.vb-btnrow{display:flex;gap:9px;margin-top:16px}
+.vb-btnrow button{flex:1;border:1px solid #2c3750;border-radius:10px;padding:10px;font-size:11px;color:#aeb9d0}
+.vb-btnrow button:hover{border-color:#5d79b8;color:#dce7ff}
+.vb-segbar{height:10px;border-radius:6px;overflow:hidden;display:flex;gap:2px;margin:14px 0 11px}
+.vb-segbar i{display:block;height:100%}
+.vb-legend{display:flex;gap:12px;flex-wrap:wrap;font-size:9.5px;color:#7d879e}
+.vb-legend span{display:flex;align-items:center;gap:5px}
+.vb-legend em{width:7px;height:7px;border-radius:2px;display:block}
+.vb-switch{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:14px 0;border-top:1px solid #222c40}
+.vb-switch .t b{font-size:11.5px;color:#dbe4f5;font-weight:550;display:block}
+.vb-switch .t small{font-size:9.5px;color:#6d7892;display:block;margin-top:4px}
+.vb-sw{width:34px;height:19px;border-radius:999px;background:#2a3852;position:relative;flex:none;transition:.2s}
+.vb-sw::after{content:"";position:absolute;top:3px;left:3px;width:13px;height:13px;border-radius:50%;background:#8b96ad;transition:.2s}
+.vb-sw.on{background:#3f63ad}
+.vb-sw.on::after{left:18px;background:#dbe7ff}
+.vb-danger{margin-top:18px;border:1px solid #6b3a45;border-radius:12px;padding:14px;background:rgba(150,60,75,.08)}
+.vb-danger b{font-size:11.5px;color:#e9aab4;display:block}
+.vb-danger p{font-size:10px;line-height:1.65;color:#a98a93;margin:7px 0 12px}
+.vb-danger button{font-size:10.5px;color:#f0bcc5;border:1px solid #6b3a45;border-radius:8px;padding:7px 11px}
+.vb-foot{font-size:9.5px;line-height:1.75;color:#5f6a80;margin-top:auto;padding-top:18px}
+/* B 的抽屉导航（ModalNavigationDrawer） */
+.vb-scrim{position:absolute;inset:0;background:rgba(4,7,13,.66);opacity:0;pointer-events:none;transition:.22s;z-index:8}
+.vb-drawer{position:absolute;top:0;bottom:0;left:0;width:79%;background:#101826;border-right:1px solid #2a3852;z-index:9;
+  transform:translateX(-102%);transition:.26s cubic-bezier(.2,.8,.3,1);padding:26px 18px;display:flex;flex-direction:column;
+  box-shadow:20px 0 50px rgba(0,0,0,.4)}
+.vb.drawer-open .vb-scrim{opacity:1;pointer-events:auto}
+.vb.drawer-open .vb-drawer{transform:none}
+.vb-drawer .dh{font-size:10px;letter-spacing:.16em;color:#6d7892;text-transform:uppercase;margin-bottom:5px}
+.vb-drawer .dt{font-size:17px;font-weight:600;color:#f0f4ff;margin-bottom:20px}
+.vb-drawer button{display:flex;align-items:center;gap:12px;width:100%;text-align:left;padding:11px;border-radius:10px;color:#96a3bc;font-size:12px}
+.vb-drawer button.on{background:rgba(110,145,220,.16);color:#dce7ff}
+.vb-drawer button svg{width:17px;height:17px;flex:none}
+.vb-drawer .df{margin-top:auto;font-size:9.5px;line-height:1.85;color:#5f6a80;border-top:1px solid #222c40;padding-top:14px}
+/* 评审台里的 B 屏幕切换 */
+.b-screens{display:none;margin-top:16px}
+body[data-variant="B"] .b-screens{display:block}
+.b-screens .bs-h{font-size:10px;letter-spacing:.14em;text-transform:uppercase;color:#8a8fa1;margin-bottom:9px}
+.b-screens .bs-grid{display:grid;grid-template-columns:repeat(2,1fr);gap:7px}
+.b-screens button{text-align:left;border:1px solid #dfe2ec;background:#fff;border-radius:11px;padding:9px 10px;font-size:10px;color:#6b7182}
+.b-screens button b{display:block;font-size:11.5px;color:#262b38;margin-bottom:2px;font-weight:600}
+.b-screens button.on{border-color:#6a6ce0;background:#f1f1ff}
+.b-screens button.on b{color:#4c4ec4}
+.b-screens .bs-tip{font-size:10px;color:#8a8fa1;margin-top:8px}
+
+/* ================= C · 教材管理（纸感密集列表） ================= */
+.vc{background:#fbfaf7;color:#2e332c;padding:8px 0 0;position:relative}
+.vc-head{padding:14px 22px 12px}
+.vc-head h1{font-family:Georgia,"Songti SC","SimSun",serif;font-size:27px;letter-spacing:.02em;margin:0;font-weight:600}
+.vc-head p{font-size:11px;color:#91958b;margin:5px 0 0;letter-spacing:.06em}
+.vc-search{margin:0 20px;height:40px;border:1px solid #e4e1d6;border-radius:11px;background:#fff;display:flex;align-items:center;gap:9px;padding:0 12px;color:#8d9187}
+.vc-search svg{width:15px;height:15px;flex:none}
+.vc-search span{font-size:11.5px;flex:1}
+.vc-search kbd{font:inherit;font-size:10px;border:1px solid #e6e3d9;border-radius:5px;padding:2px 5px;color:#a5a89e}
+.vc-chips{display:flex;gap:6px;padding:14px 20px 12px;border-bottom:1px solid #e9e6dc}
+.vc-chips span{font-size:10.5px;color:#81867c;padding:6px 10px;border-radius:999px;border:1px solid #e5e2d7}
+.vc-chips span.on{background:#2f4f43;border-color:#2f4f43;color:#fff}
+.vc-body{display:flex;flex:1;min-height:0}
+.vc-groups{width:102px;flex:none;border-right:1px solid #e9e6dc;background:#f6f5f0;padding:8px 0}
+.vc-groups div{padding:12px 10px 12px 13px;font-size:11px;color:#858a80;border-left:2px solid transparent;line-height:1.4}
+.vc-groups div b{display:block;font-weight:600;color:#4b5049;font-size:11.5px}
+.vc-groups div small{font-size:9.5px;color:#a0a49a}
+.vc-groups div.on{background:#fff;border-left-color:#2f4f43}
+.vc-groups div.on b{color:#2f4f43}
+.vc-units{flex:1;min-width:0;overflow:auto;padding:2px 0 90px}
+.vc-unit{display:flex;align-items:flex-start;gap:11px;padding:13px 16px;border-bottom:1px solid #eeece3}
+.vc-unit .no{font-family:Georgia,serif;font-size:12px;color:#b4552d;width:19px;flex:none;padding-top:2px;font-variant-numeric:tabular-nums}
+.vc-unit .t{flex:1;min-width:0}
+.vc-unit .t b{display:block;font-size:12.5px;font-weight:600;color:#2f342d}
+.vc-unit .t small{display:block;font-size:10px;color:#959a90;margin-top:4px}
+.vc-unit .ln{height:2px;background:#ece9df;border-radius:2px;margin-top:9px;overflow:hidden}
+.vc-unit .ln i{display:block;height:100%;background:#2f4f43}
+.vc-unit .st{font-size:13px;color:#c2bdae;line-height:1;padding-top:2px}
+.vc-unit .st.on{color:#b4552d}
+.vc-unit.dim .t b{color:#6a6f66}
+.vc-fab{position:absolute;right:18px;bottom:26px;background:#2f4f43;color:#fff;border-radius:999px;padding:13px 17px;font-size:11.5px;font-weight:600;
+  box-shadow:0 10px 24px rgba(47,79,67,.3);display:flex;align-items:center;gap:7px}
+.vc-fab svg{width:14px;height:14px}
+.vc-foot{position:absolute;left:0;right:0;bottom:0;height:22px;background:linear-gradient(180deg,rgba(251,250,247,0),#fbfaf7)}
+</style>
+</head>
+<body data-variant="A">
+<div class="stage">
+  <aside class="brief">
+    <span class="b-tag"><i></i>PROTOTYPE · 一次性</span>
+    <h1>Kotlin 原生重写<br>界面方向评审</h1>
+    <p>三个方向在布局、信息层级和主操作上完全不同，不是换配色。用底部切换条或键盘 ← → 来回比较，挑一个或各取一部分。</p>
+    <div class="b-card">
+      <div class="k">当前方案 <span id="b-key">A</span></div>
+      <h2 id="b-name">今日 · 卡片流</h2>
+      <p class="desc" id="b-desc">以「今天学什么」为入口，把进度、继续学习和收藏/播单收在一屏卡片流里。</p>
+      <ul id="b-points"></ul>
+      <div class="b-note"><b>Compose 落地：</b><span id="b-compose"></span></div>
+    </div>
+    <div class="b-picks" id="b-picks"></div>
+    <div class="b-screens" id="b-screens"></div>
+    <div class="b-contract">
+      <b>已吸收的数据契约</b><br>
+      课程 id 用内容寻址（音频+字幕 hash），句子用稳定 segId；SAF 文件复制进私有目录；生成课程包前先取 duration；收藏/播单只存来源引用，可回跳、可标记失效。
+    </div>
+  </aside>
+
+  <div class="device-wrap">
+    <div class="device">
+      <div class="screen">
+        <div class="statusbar">
+          <span>9:41</span>
+          <span class="sb-icons">
+            <svg viewBox="0 0 20 16" fill="currentColor"><path d="M1 12h3v3H1zm5-4h3v7H6zm5-4h3v11h-3zm5-4h3v15h-3z"/></svg>
+            <svg viewBox="0 0 20 16" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M2 6.5a12 12 0 0 1 16 0M5 9.5a8 8 0 0 1 10 0M8.5 12.5a3 3 0 0 1 3 0"/></svg>
+            <svg viewBox="0 0 24 14" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="1" y="1" width="19" height="12" rx="3"/><path d="M21.5 5v4" stroke-linecap="round"/><rect x="3" y="3" width="13" height="8" rx="1.5" fill="currentColor" stroke="none"/></svg>
+          </span>
+        </div>
+
+        <!-- ============ A ============ -->
+        <div class="app va on" data-v="A">
+          <header class="va-head">
+            <div><div class="va-day">周四 · 11 月 12 日</div><h1>早上好，<br>继续听一会儿</h1></div>
+            <div class="va-avatar">L</div>
+          </header>
+          <section class="va-goal">
+            <div class="va-ring">
+              <svg viewBox="0 0 86 86"><defs><linearGradient id="ag" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#6365da"/><stop offset="1" stop-color="#b18ce9"/></linearGradient></defs>
+                <circle class="track" cx="43" cy="43" r="36"/><circle class="fill" cx="43" cy="43" r="36"/></svg>
+              <div class="txt"><b>18</b><span>/ 15 分钟</span></div>
+            </div>
+            <div class="va-goal-info"><span class="pill">连续 7 天</span><h3>今日目标已达成</h3><p>听写 3 句 · 跟读 2 句<br>新增生词 4 个</p></div>
+          </section>
+          <section class="va-continue">
+            <div class="va-cover">
+              <span class="lab">继续学习</span>
+              <svg viewBox="0 0 412 70" preserveAspectRatio="none" fill="none" stroke="#fff" stroke-width="1.4" opacity=".7">
+                <path d="M0 38 L18 38 L24 22 L31 54 L38 12 L45 60 L52 30 L60 38 L82 38 L88 20 L95 56 L102 16 L110 58 L118 34 L130 38 L152 38 L158 26 L165 50 L172 14 L180 60 L188 36 L200 38 L224 38 L230 22 L238 54 L246 18 L254 56 L262 34 L276 38 L300 38 L306 24 L314 52 L322 16 L330 58 L338 36 L352 38 L376 38 L382 26 L390 50 L398 30 L412 38"/>
+              </svg>
+            </div>
+            <div class="va-cbody">
+              <h2>Excuse Me</h2>
+              <p class="sub">新概念英语第一册 · Lesson 1 · 11 句</p>
+              <div class="va-line"><i style="width:64%"></i></div>
+              <div class="va-cfoot"><span>已学到第 7 句 · 00:18 / 00:37</span><button>继续播放</button></div>
+            </div>
+          </section>
+          <div class="va-tabs"><button class="on">播单</button><button>收藏</button><button>制作台</button></div>
+          <div class="va-list">
+            <div class="va-row"><div class="va-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 6h11M4 12h11M4 18h7" stroke-linecap="round"/><path d="M18 12l4 3-4 3z" fill="currentColor" stroke="none"/></svg></div>
+              <div class="t"><b>通勤精听</b><small>3 条 · 单句与整课混排</small></div><span class="n">播放</span></div>
+            <div class="va-row"><div class="va-ic alt"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l2.6 5.6 6.1.8-4.5 4.2 1.2 6-5.4-3-5.4 3 1.2-6L3.3 9.4l6.1-.8z" stroke-linejoin="round"/></svg></div>
+              <div class="t"><b>收藏夹</b><small>12 条 · 带来源课与句，可回跳</small></div><span class="n">12</span></div>
+            <div class="va-row"><div class="va-ic"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><path d="M12 7v10M7 12h10" stroke-linecap="round"/></svg></div>
+              <div class="t"><b>本地制作</b><small>002.mp3 · 手动打点 2 句</small></div><span class="n">编辑</span></div>
+          </div>
+          <nav class="va-nav">
+            <div class="on"><span class="np"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 11l8-7 8 7v9H4z" stroke-linejoin="round"/></svg></span>今日</div>
+            <div><span class="np"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h14v16H5z"/><path d="M9 8h6M9 12h6M9 16h4" stroke-linecap="round"/></svg></span>教材</div>
+            <div><span class="np"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h11M4 12h11M4 17h7" stroke-linecap="round"/><path d="M18 12l4 3-4 3z" fill="currentColor" stroke="none"/></svg></span>播单</div>
+            <div><span class="np"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="9" r="3.2"/><path d="M5 20c0-3.4 3.1-5.5 7-5.5s7 2.1 7 5.5"/></svg></span>我的</div>
+          </nav>
+        </div>
+
+        <!-- ============ B · 六个屏 + 抽屉导航 ============ -->
+        <div class="app vb" data-v="B">
+          <div class="vb-screens">
+
+            <!-- 1 播放（默认主屏） -->
+            <section class="vb-screen on" data-s="player">
+              <header class="vb-top">
+                <button class="ib" data-open-drawer><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16" stroke-linecap="round"/></svg></button>
+                <div class="mid"><small>新概念英语第一册</small><b>Lesson 1 · Excuse Me</b></div>
+                <button class="ib"><svg width="19" height="19" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.7"/><circle cx="12" cy="12" r="1.7"/><circle cx="19" cy="12" r="1.7"/></svg></button>
+              </header>
+              <div class="vb-center">
+                <p class="vb-prev">Yes?<span>是的？</span></p>
+                <div class="vb-cur">
+                  <div style="font-size:10px;letter-spacing:.22em;color:#66718c;margin-bottom:20px">07 / 11 · 逐句</div>
+                  <p class="vb-en"><span class="w">Is</span> <span class="w">this</span> <span class="w hl">your</span> <span class="w">handbag?</span></p>
+                  <p class="vb-zh">这是你的手提包吗？</p>
+                </div>
+                <p class="vb-next">Thank you very much.<span>非常感谢。</span></p>
+              </div>
+              <div class="vb-wave" id="vb-wave"></div>
+              <div class="vb-time"><span>00:18</span><span>00:37</span></div>
+              <div class="vb-ctrl">
+                <button class="s" title="上一句"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h2v14H7zm3 7l9-7v14z"/></svg></button>
+                <button class="s" title="后退 5 秒"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 12a8 8 0 1 0 3-6.2" stroke-linecap="round"/><path d="M4 4v4h4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                <button class="play" id="vb-play" title="播放 / 暂停"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5l11 7-11 7z"/></svg></button>
+                <button class="s" title="前进 5 秒"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M20 12a8 8 0 1 1-3-6.2" stroke-linecap="round"/><path d="M20 4v4h-4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+                <button class="s" title="下一句"><svg viewBox="0 0 24 24" fill="currentColor"><path d="M15 5h2v14h-2zM5 12l9-7v14z"/></svg></button>
+              </div>
+              <div class="vb-chips"><span class="on">逐句循环</span><span>0.85×</span><span>双语字幕</span><span>AB 区间</span></div>
+              <div class="vb-queue" data-go-screen="playlist" style="cursor:pointer">
+                <span class="vb-handle"></span>
+                <div class="q"><small>队列 · 通勤精听 · 2 / 3</small><b>下一条：Thank you very much.</b></div>
+                <div class="qi"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h11M4 12h11M4 17h7" stroke-linecap="round"/><path d="M18 12l4 3-4 3z" fill="currentColor" stroke="none"/></svg></div>
+              </div>
+            </section>
+
+            <!-- 2 今日 · 连续打卡 -->
+            <section class="vb-screen" data-s="stats">
+              <div class="vb-h"><button class="ib" data-open-drawer><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16" stroke-linecap="round"/></svg></button><h2>今日</h2><span class="r">11 月 12 日 · 周四</span></div>
+              <div class="vb-sec">连续学习</div>
+              <p class="vb-hero"><em>7</em> 天</p>
+              <p class="vb-hero-sub">最长连续 19 天 · 本月已学 22 天<br>只做记录，不提醒、不弹徽章、不排行</p>
+              <div class="vb-rule"></div>
+              <div class="vb-sec">今日目标</div>
+              <div class="vb-kv"><span>已学 18 分钟</span><span>目标 15 分钟 · 已达成</span></div>
+              <div class="vb-bar"><i style="width:100%"></i></div>
+              <div class="vb-sec">近 7 天</div>
+              <div class="vb-grid7"><div class="l2">一</div><div class="l1">二</div><div class="l3">三</div><div class="l2">四</div><div class="l3 today">五</div><div>六</div><div>日</div></div>
+              <div class="vb-week"><span>11 / 06</span><span>11 / 12</span></div>
+              <div class="vb-sec">本周分钟</div>
+              <div class="vb-bars"><i style="height:42%"><span>12</span></i><i style="height:68%" class="on"><span>19</span></i><i style="height:35%"><span>10</span></i><i style="height:86%" class="on"><span>24</span></i><i style="height:64%" class="on"><span>18</span></i><i style="height:22%"><span>6</span></i><i style="height:14%"><span>—</span></i></div>
+              <div class="vb-rule"></div>
+              <div class="vb-list">
+                <div class="vb-lrow"><div class="t"><b>听写 3 句</b><small>Excuse Me · 句 7 · 18:20</small></div><span class="v">75%</span></div>
+                <div class="vb-lrow"><div class="t"><b>跟读 2 句</b><small>录音存私有目录，可回放 · 18:26</small></div><span class="v">2</span></div>
+                <div class="vb-lrow"><div class="t"><b>新增生词 4 个</b><small>handbag / pardon / excuse…</small></div><span class="v">4</span></div>
+              </div>
+              <p class="vb-foot">统计按本地日期聚合，不上传、不跨设备同步；换设备需手动导出导入学习数据。</p>
+            </section>
+
+            <!-- 3 学习进度 -->
+            <section class="vb-screen" data-s="progress">
+              <div class="vb-h"><button class="ib" data-open-drawer><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16" stroke-linecap="round"/></svg></button><h2>学习进度</h2><span class="r">新概念一册</span></div>
+              <div class="vb-sec">课程进度</div>
+              <p class="vb-hero"><em>12</em> <span style="font-size:18px;color:#8d97ae;letter-spacing:0">/ 72 课</span></p>
+              <div class="vb-bar"><i style="width:17%"></i></div>
+              <div class="vb-kv"><span>累计 6 小时 42 分 · 已完成 12 课</span><span>17%</span></div>
+              <div class="vb-rule"></div>
+              <div class="vb-sec">当前课 · Excuse Me</div>
+              <div class="vb-kv"><span>Lesson 1 · 第 7 / 11 句</span><span>00:18 / 00:37</span></div>
+              <div class="vb-bar sm"><i style="width:64%"></i></div>
+              <div class="vb-dots"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="cur"></i><i></i><i></i><i></i><i></i></div>
+              <div class="vb-stats3"><div><b>82%</b><small>听写正确率</small></div><div><b>14</b><small>跟读句数</small></div><div><b>24</b><small>生词</small></div></div>
+              <div class="vb-sec">最近学习</div>
+              <div class="vb-time-line">
+                <div class="vb-tl"><b>今天 · 听写 + 跟读 5 句</b><small>Excuse Me · 18:20 — 18:31</small></div>
+                <div class="vb-tl"><b>昨天 · 完成 Lesson 1 前 6 句</b><small>Excuse Me · 21:04</small></div>
+                <div class="vb-tl"><b>11 / 10 · 导入本地音频 002.mp3</b><small>本地制作 · 手动打点 2 句</small></div>
+              </div>
+              <p class="vb-foot">进度绑定内容寻址的课程 id 与稳定 segId；重导入同一目录不会丢，也不会产生重复引用。</p>
+            </section>
+
+            <!-- 4 教材库 -->
+            <section class="vb-screen" data-s="library">
+              <div class="vb-h"><button class="ib" data-open-drawer><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16" stroke-linecap="round"/></svg></button><h2>教材库</h2><span class="r">76 课</span></div>
+              <div class="vb-search"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4" stroke-linecap="round"/></svg><span>搜课程 / 字幕 / 生词 / 笔记</span></div>
+              <div class="vb-fchips"><span class="on">全部 76</span><span>已学 12</span><span>收藏 12</span><span>制作 4</span></div>
+              <div class="vb-group"><span>新概念英语第一册</span><span>72 课</span></div>
+              <div class="vb-list">
+                <div class="vb-lrow"><div class="t"><b>01 · Excuse Me</b><small>0:37 · 11 句 · 双语</small><div class="vb-bar sm"><i style="width:64%"></i></div></div><span class="off">离线</span></div>
+                <div class="vb-lrow"><div class="t"><b>02 · Is This Your...?</b><small>0:41 · 13 句 · 双语</small><div class="vb-bar sm"><i style="width:22%"></i></div></div><span class="off">离线</span></div>
+                <div class="vb-lrow"><div class="t"><b>03 · Sorry Sir</b><small>0:33 · 9 句 · 双语</small></div><span class="off">离线</span></div>
+                <div class="vb-lrow"><div class="t"><b>04 · Is This Your Handbag?</b><small>0:29 · 8 句 · 双语</small></div><span class="off">离线</span></div>
+              </div>
+              <div class="vb-group"><span>本地制作</span><span>4 课</span></div>
+              <div class="vb-list">
+                <div class="vb-lrow"><div class="t"><b>002.mp3</b><small>0:20 · 手动打点 2 句 · 字幕：手动</small></div><span class="tag">已入私有目录</span></div>
+                <div class="vb-lrow"><div class="t"><b>001.mp3 + 001.lrc</b><small>0:37 · 自动解析 11 句</small></div><span class="tag">已入私有目录</span></div>
+              </div>
+              <p class="vb-foot" style="padding-right:140px">不内置、不托管教材。SAF 选取的文件复制进应用私有目录，离线可播。</p>
+              <button class="vb-fab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>导入本地音频</button>
+            </section>
+
+            <!-- 5 播单 / 队列 -->
+            <section class="vb-screen" data-s="playlist">
+              <div class="vb-h"><button class="ib" data-open-drawer><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16" stroke-linecap="round"/></svg></button><h2>播单</h2><span class="r">+ 新建</span></div>
+              <div class="vb-plhead">
+                <div class="r1"><h3>通勤精听</h3><small>列表循环 · 开</small></div>
+                <div class="vb-kv" style="margin-top:9px"><span>正在播放 2 / 3</span><span>3 条</span></div>
+                <div class="vb-bar sm"><i style="width:66%"></i></div>
+              </div>
+              <div class="vb-group"><span>条目 · 按来源引用</span><span>↑↓ 可排序</span></div>
+              <div class="vb-plrow"><span class="idx">01</span><div class="t"><b>Is this your handbag?</b><small>新概念一册 / L1 · 句 7</small></div><span class="tag">单句</span></div>
+              <div class="vb-plrow on"><span class="idx">▶ 02</span><div class="t"><b>Excuse Me · 整课</b><small>新概念一册 / L1 · 整课</small></div><span class="tag">整课</span></div>
+              <div class="vb-plrow"><span class="idx">03</span><div class="t"><b>002.mp3 · 整课</b><small>本地制作 / 手动打点</small></div><span class="tag">整课</span></div>
+              <div class="vb-btnrow"><button>导出 JSON</button><button>导入 JSON</button></div>
+              <div class="vb-rule"></div>
+              <div class="vb-list">
+                <div class="vb-lrow"><div class="t"><b>回原文</b><small>条目只存 {cid, uid, seg}，可跳回那一课那一句</small></div><span class="v">→</span></div>
+                <div class="vb-lrow"><div class="t"><b>来源失效</b><small>课程被删或音频清理后，条目标记为失效而非静默丢失</small></div><span class="v">!</span></div>
+              </div>
+              <p class="vb-foot">队列只做顺序 / 列表循环，不做推荐。导出的 JSON 是条目索引，不含任何教材内容。</p>
+            </section>
+
+            <!-- 6 缓存管理 -->
+            <section class="vb-screen" data-s="cache">
+              <div class="vb-h"><button class="ib" data-open-drawer><svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 7h16M4 12h16M4 17h16" stroke-linecap="round"/></svg></button><h2>缓存管理</h2><span class="r">全部在本机</span></div>
+              <div class="vb-sec">本地占用</div>
+              <p class="vb-hero"><em>1.84</em> <span style="font-size:19px;color:#8d97ae;letter-spacing:0">GB</span></p>
+              <div class="vb-segbar"><i style="width:88%;background:linear-gradient(90deg,#5b7fe0,#8ab4ff)"></i><i style="width:5%;background:#48a58c"></i><i style="width:1%;background:#6b738c"></i><i style="width:6%;background:#9a7ad8"></i></div>
+              <div class="vb-legend"><span><em style="background:#6d92e6"></em>音频 1.62 GB</span><span><em style="background:#48a58c"></em>录音 86 MB</span><span><em style="background:#6b738c"></em>索引 2 MB</span><span><em style="background:#9a7ad8"></em>课程包 12 MB</span></div>
+              <div class="vb-rule"></div>
+              <div class="vb-sec">分类</div>
+              <div class="vb-list">
+                <div class="vb-lrow"><div class="t"><b>本地音频 · 私有目录</b><small>76 课 · SAF 复制，不持外部 Uri</small><div class="vb-bar sm"><i style="width:88%"></i></div></div><span class="tag">管理</span></div>
+                <div class="vb-lrow"><div class="t"><b>跟读录音</b><small>14 条 · 可重建，不进备份</small><div class="vb-bar sm"><i style="width:5%;background:#48a58c"></i></div></div><span class="tag">清理</span></div>
+                <div class="vb-lrow"><div class="t"><b>字幕搜索索引</b><small>76 单元 · 首次建立后缓存</small></div><span class="tag">重建</span></div>
+                <div class="vb-lrow"><div class="t"><b>课程包 JSON</b><small>4 份 · 含收藏 / 播单引用</small></div><span class="tag">查看</span></div>
+              </div>
+              <div class="vb-switch"><div class="t"><b>仅 WLAN 导入</b><small>避免用流量复制大音频</small></div><span class="vb-sw on" data-switch></span></div>
+              <div class="vb-switch"><div class="t"><b>自动清理 30 天前录音</b><small>只清可重建的 Blob</small></div><span class="vb-sw" data-switch></span></div>
+              <div class="vb-danger"><b>清理全部缓存</b><p>保留课程与学习记录；音频需重新导入，相关收藏 / 播单引用会被标记为「来源失效」而不是静默消失。</p><button>清理并标记失效</button></div>
+              <p class="vb-foot">零账号 · 零后端 · 零云端同步。备份用导出 JSON，恢复时需校验 schemaVersion。</p>
+            </section>
+          </div>
+
+          <div class="vb-scrim" id="vb-scrim"></div>
+          <div class="vb-drawer" id="vb-drawer">
+            <div class="dh">Lingua · 本地</div>
+            <div class="dt">学习内容</div>
+            <button data-go-screen="player"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M8 5l11 7-11 7z" fill="currentColor" stroke="none"/></svg>沉浸播放</button>
+            <button data-go-screen="stats"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 18h4v-6H4zm6 0h4V7h-4zm6 0h4V4h-4z" fill="currentColor" stroke="none"/></svg>今日 · 连续打卡</button>
+            <button data-go-screen="progress"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M12 4a8 8 0 0 1 8 8" stroke-linecap="round"/></svg>学习进度</button>
+            <button data-go-screen="library"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M5 4h14v16H5z"/><path d="M9 8h6M9 12h6" stroke-linecap="round"/></svg>教材库</button>
+            <button data-go-screen="playlist"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 7h11M4 12h11M4 17h7" stroke-linecap="round"/><path d="M18 12l4 3-4 3z" fill="currentColor" stroke="none"/></svg>播单与队列</button>
+            <button data-go-screen="cache"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v12c0 1.7 3.1 3 7 3s7-1.3 7-3V6M5 12c0 1.7 3.1 3 7 3s7-1.3 7-3"/></svg>缓存管理</button>
+            <div class="df">零账号 · 零后端 · 不内置教材<br>播放页是默认主屏，其余从抽屉进入</div>
+          </div>
+        </div>
+
+        <!-- ============ C ============ -->
+        <div class="app vc" data-v="C">
+          <header class="vc-head"><h1>教材库</h1><p>本地资源 · 完全离线</p></header>
+          <div class="vc-search">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="11" cy="11" r="6.5"/><path d="M16 16l4 4" stroke-linecap="round"/></svg>
+            <span>搜课程、字幕、生词、笔记…</span><kbd>⌘K</kbd>
+          </div>
+          <div class="vc-chips"><span class="on">全部 76</span><span>已学 12</span><span>收藏 12</span><span>制作 4</span></div>
+          <div class="vc-body">
+            <aside class="vc-groups">
+              <div class="on"><b>新概念一册</b><small>72 课</small></div>
+              <div><b>本地制作</b><small>4 课</small></div>
+              <div><b>收藏夹</b><small>12 条</small></div>
+              <div><b>播单</b><small>3 个</small></div>
+              <div><b>生词本</b><small>24 词</small></div>
+            </aside>
+            <div class="vc-units">
+              <div class="vc-unit"><span class="no">01</span><div class="t"><b>Excuse Me</b><small>0:37 · 11 句 · 双语</small><div class="ln"><i style="width:64%"></i></div></div><span class="st on">★</span></div>
+              <div class="vc-unit"><span class="no">02</span><div class="t"><b>Is This Your...?</b><small>0:41 · 13 句 · 双语</small><div class="ln"><i style="width:22%"></i></div></div><span class="st">★</span></div>
+              <div class="vc-unit dim"><span class="no">03</span><div class="t"><b>Sorry Sir</b><small>0:33 · 9 句 · 双语</small><div class="ln"><i style="width:0"></i></div></div><span class="st">★</span></div>
+              <div class="vc-unit dim"><span class="no">04</span><div class="t"><b>Is This Your Handbag?</b><small>0:29 · 8 句 · 双语</small><div class="ln"><i style="width:0"></i></div></div><span class="st">★</span></div>
+              <div class="vc-unit dim"><span class="no">05</span><div class="t"><b>Nice to Meet You</b><small>0:36 · 12 句 · 双语</small><div class="ln"><i style="width:0"></i></div></div><span class="st">★</span></div>
+              <div class="vc-unit dim"><span class="no">06</span><div class="t"><b>What Make Is It?</b><small>0:31 · 10 句 · 双语</small><div class="ln"><i style="width:0"></i></div></div><span class="st">★</span></div>
+              <div class="vc-unit dim"><span class="no">07</span><div class="t"><b>Are You a Teacher?</b><small>0:38 · 11 句 · 双语</small><div class="ln"><i style="width:0"></i></div></div><span class="st">★</span></div>
+            </div>
+          </div>
+          <button class="vc-fab"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 5v14M5 12h14" stroke-linecap="round"/></svg>导入本地音频</button>
+          <div class="vc-foot"></div>
+        </div>
+
+        <div class="gesture"></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="switcher" id="switcher">
+  <button id="sw-prev" aria-label="上一个方案">‹</button>
+  <div class="sw-label"><b id="sw-key">A</b><span id="sw-name">今日 · 卡片流</span></div>
+  <button id="sw-next" aria-label="下一个方案">›</button>
+</div>
+
+<script>
+/* 整个文件是一次性原型；生产包不会包含本文件，也不会包含这个切换条。 */
+var PROTOTYPE = true;
+var VARIANTS = [
+  {
+    key:'A', name:'今日 · 卡片流',
+    desc:'以「今天学什么」为入口，把进度、继续学习和收藏/播单收在一屏卡片流里。',
+    points:['主操作是一张大「继续播放」卡，打开即回到上次那一句','今日目标环 + 连续天数放在最上层，学习资产排在后面','底部四 tab 导航，播单/收藏/制作都是二级入口'],
+    compose:'Scaffold + LazyColumn，M3 Card / FilledButton / NavigationBar；进度与今日统计由 Room Flow 驱动。'
+  },
+  {
+    key:'B', name:'沉浸 · 播放器优先',
+    desc:'播放页是默认主屏；打卡、进度、教材、播单、缓存从左侧抽屉进入，六屏共用同一套暗色语言。',
+    points:['主屏只有字幕、波形与逐句控件，其它功能不抢注意力','连续打卡做成安静的 7 天热力格，不做徽章 / 提醒 / 排行','缓存区分「私有目录音频」与「可重建的录音 / 索引」，清理会标记失效引用'],
+    compose:'单 Activity + Compose Navigation + ModalNavigationDrawer；Canvas 画波形，Media3 管区间播放与前台服务，Room 管进度 / 统计 / 来源引用。'
+  },
+  {
+    key:'C', name:'教材 · 纸感列表',
+    desc:'以资源管理为中心：左分组 + 右密集列表，导入与制作为第一入口。',
+    points:['主操作是右下「导入本地音频」，配合可折叠的课程分组','每行显示时长/句数/字幕轨/进度，靠细线分隔而不是卡片','没有大图与渐变，信息密度最高，适合整理大量自制素材'],
+    compose:'LazyColumn + stickyHeader + 双 pane 布局；列表直接由 Room 的 units 表查询，导入走 SAF。'
+  }
+];
+var keys = VARIANTS.map(function(v){return v.key;});
+function byKey(k){return VARIANTS.filter(function(v){return v.key===k;})[0]||VARIANTS[0];}
+
+var SCREENS = [
+  {key:'player',   name:'沉浸播放',      hint:'默认主屏 · 字幕与波形'},
+  {key:'stats',    name:'今日 · 连续打卡', hint:'7 天 / 目标 / 练习明细'},
+  {key:'progress', name:'学习进度',      hint:'课程 / 句 / 时间线'},
+  {key:'library',  name:'教材库',        hint:'分组 / 搜索 / 导入'},
+  {key:'playlist', name:'播单与队列',    hint:'来源引用 / 列表循环'},
+  {key:'cache',    name:'缓存管理',      hint:'占用 / 清理 / 引用失效'}
+];
+var screenKeys = SCREENS.map(function(s){return s.key;});
+var currentScreen = 'player';
+
+function renderScreens(){
+  var wrap=document.getElementById('b-screens');
+  wrap.innerHTML='<div class="bs-h">B · 六个屏</div><div class="bs-grid">'
+    +SCREENS.map(function(s){
+      return '<button data-screen="'+s.key+'" class="'+(s.key===currentScreen?'on':'')+'"><b>'+s.name+'</b>'+s.hint+'</button>';
+    }).join('')+'</div><div class="bs-tip">↑ ↓ 切屏；也可点手机内左上菜单开抽屉。URL 可带 &screen=xxx 直接定位。</div>';
+  Array.prototype.forEach.call(wrap.querySelectorAll('button'),function(b){
+    b.addEventListener('click',function(){setScreen(b.dataset.screen);});
+  });
+}
+function setScreen(s){
+  if(screenKeys.indexOf(s)<0) s='player';
+  currentScreen=s;
+  Array.prototype.forEach.call(document.querySelectorAll('.vb-screen'),function(el){
+    el.classList.toggle('on',el.dataset.s===s);
+  });
+  Array.prototype.forEach.call(document.querySelectorAll('.vb-drawer button'),function(b){
+    b.classList.toggle('on',b.dataset.goScreen===s);
+  });
+  var vb=document.querySelector('.vb'); if(vb) vb.classList.remove('drawer-open');
+  renderScreens();
+  var q=new URLSearchParams(location.search);
+  q.set('variant','B'); q.set('screen',s);
+  history.replaceState(null,'','?'+q.toString());
+}
+
+function renderWave(){
+  var box=document.getElementById('vb-wave'); if(!box||box.childNodes.length) return;
+  var hs=[26,42,31,58,73,38,24,47,66,84,52,33,61,79,45,28,55,70,40,24,49,88,63,36,57,74,
+          43,30,68,82,50,34,59,77,41,26,53,71,46,29,62,86,56,37,65,80,48,32,54,69,39,25,51,75,44,27];
+  hs.forEach(function(h,i){
+    var b=document.createElement('i');
+    b.style.height=Math.round(h*0.68)+'%';
+    if(i<26) b.className='done';
+    if(i===26) b.className='cur';
+    box.appendChild(b);
+  });
+}
+function renderPicks(k){
+  var wrap=document.getElementById('b-picks');
+  var SHORT={A:'今日卡片',B:'沉浸播放',C:'纸感列表'};
+  var HINT={A:'卡片流',B:'播放器优先',C:'密集列表'};
+  wrap.innerHTML=VARIANTS.map(function(v){
+    return '<button data-go="'+v.key+'" class="'+(v.key===k?'on':'')+'">'
+      +'<span style="white-space:nowrap;font-size:11.5px">'+v.key+' · '+SHORT[v.key]+'</span>'+HINT[v.key]+'</button>';
+  }).join('');
+  Array.prototype.forEach.call(wrap.querySelectorAll('button'),function(b){
+    b.addEventListener('click',function(){setVariant(b.dataset.go);});
+  });
+}
+function setVariant(k){
+  if(keys.indexOf(k)<0) k='A';
+  var v=byKey(k);
+  document.body.dataset.variant=k;
+  Array.prototype.forEach.call(document.querySelectorAll('.app'),function(el){
+    el.classList.toggle('on',el.dataset.v===k);
+  });
+  document.getElementById('sw-key').textContent=k;
+  document.getElementById('sw-name').textContent=v.name;
+  document.getElementById('b-key').textContent=k;
+  document.getElementById('b-name').textContent=v.name;
+  document.getElementById('b-desc').textContent=v.desc;
+  document.getElementById('b-compose').textContent=v.compose;
+  document.getElementById('b-points').innerHTML=v.points.map(function(p){return '<li>'+p+'</li>';}).join('');
+  renderPicks(k);
+  renderScreens();
+  var q=new URLSearchParams(location.search);
+  q.set('variant',k);
+  if(k==='B') q.set('screen',currentScreen); else q.delete('screen');
+  history.replaceState(null,'','?'+q.toString());
+}
+function step(d){
+  var i=keys.indexOf(document.body.dataset.variant||'A');
+  setVariant(keys[(i+d+keys.length)%keys.length]);
+}
+function stepScreen(d){
+  var i=screenKeys.indexOf(currentScreen);
+  setScreen(screenKeys[(i+d+screenKeys.length)%screenKeys.length]);
+}
+renderWave();
+var initQ=new URLSearchParams(location.search);
+var initV=initQ.get('variant')||'A';
+setVariant(initV);
+if(initV==='B') setScreen(initQ.get('screen')||'player');
+if(!PROTOTYPE){
+  document.getElementById('switcher').remove();
+}
+document.getElementById('sw-prev').addEventListener('click',function(){step(-1);});
+document.getElementById('sw-next').addEventListener('click',function(){step(1);});
+document.querySelector('.vb').addEventListener('click',function(e){
+  if(e.target.closest('[data-open-drawer]')){this.classList.add('drawer-open');return;}
+  var go=e.target.closest('[data-go-screen]');
+  if(go){setScreen(go.dataset.goScreen);return;}
+  var sw=e.target.closest('[data-switch]');
+  if(sw){sw.classList.toggle('on');return;}
+  if(e.target.id==='vb-scrim'){this.classList.remove('drawer-open');}
+});
+document.addEventListener('keydown',function(e){
+  var t=e.target;
+  if(t&&(/^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)||t.isContentEditable)) return;
+  var isB=document.body.dataset.variant==='B';
+  if(e.key==='ArrowLeft'){e.preventDefault();step(-1);}
+  if(e.key==='ArrowRight'){e.preventDefault();step(1);}
+  if(isB&&e.key==='ArrowUp'){e.preventDefault();stepScreen(-1);}
+  if(isB&&e.key==='ArrowDown'){e.preventDefault();stepScreen(1);}
+});
+var playing=false;
+document.getElementById('vb-play').addEventListener('click',function(){
+  playing=!playing;
+  this.innerHTML=playing
+    ?'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M7 5h4v14H7zm6 0h4v14h-4z"/></svg>'
+    :'<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5l11 7-11 7z"/></svg>';
+});
+</script>
+</body>
+</html>

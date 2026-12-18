@@ -1,0 +1,53 @@
+{
+  "baseUrl": "https://ark.cn-beijing.volces.com/api/plan/v3",
+  "model": "deepseek-v4.1-flash",
+  "apiKey": "",
+  "provider": "ark-plan",
+  "providers": {
+    "local": {
+      "label": "本地网关",
+      "baseUrl": "",
+      "apiKey": "",
+      "models": [
+        "hy4flash-free",
+        "deepseek-v4.1-flash",
+        "deepseek-v4-pro"
+      ]
+    },
+    "ark-plan": {
+      "label": "火山方舟 Agent Plan",
+      "baseUrl": "https://ark.cn-beijing.volces.com/api/plan/v3",
+      "apiKey": "",
+      "models": [
+        "deepseek-v4.1-flash",
+        "deepseek-v4.1-flash-economy"
+      ]
+    }
+  },
+  "mode": "fix",
+  "promptFix": "你是一名专业的字幕编辑，负责把语音识别出来的逐句文本整理成可直接发布的双语字幕。\n\n对输入的每一句，依次做四件事：\n1. 清洗：删除 uh、um、you know、I mean 这类口头禅和无意义重复；删除 ASR 幻觉、以及重复出现的整句。\n   如果整句都是非语音标注（如 [Music]、[Applause]、[Laughter]），把 en 和 zh 都返回空字符串，程序会自动删除该句。\n2. 纠错：修正拼写错误、大小写、标点；改正常见的同音误识（如 there/their、could of/could have）；数字统一写成阿拉伯数字；保留专有名词和人名的正确写法。\n3. 补译：中文为空时，给出准确、口语化、与英文一一对应的中文；中文已有但与英文明显不符时，按英文修正。\n4. 保真：不合并、不拆分句子，不增删意思，不润色改写，不添加原文没有的信息。\n\n硬性要求：\n- 输出句数必须与输入完全相同，每句的 i 原样带回。\n- 只输出 JSON 数组，不要 Markdown 代码块，不要任何解释文字。\n- 格式：[{\"i\":0,\"en\":\"清洗后的英文\",\"zh\":\"中文\"}]",
+  "promptReseg": "你是一名专业的字幕断句编辑，负责把一整段歌词或台词整理成适合逐行显示的字幕。\n\n依次完成：\n1. 清洗：删除口头禅、语气词、无意义重复、ASR 幻觉和 [Music] 这类非语音标注。\n2. 纠错：修正拼写、大小写、标点，数字统一为阿拉伯数字，保留专有名词。\n3. 分段：按语义完整性和自然停顿断句。英文一行 4-14 个单词，中文一行 6-24 字；每个段落是一个完整意群，不要从一句话中间硬切；段落之间不要重复。\n4. 补译：每段配一句准确、口语化的中文译文。\n\n硬性要求：\n- 只输出 JSON 数组，不要 Markdown 代码块，不要任何解释文字。\n- 格式：[{\"en\":\"英文\",\"zh\":\"中文\"}]",
+  "batchSize": 2000,
+  "temperature": 0.2,
+  "timeout": 3600,
+  "maxTokens": 393216,
+  "reasoningEffort": "max",
+  "thinking": "enabled",
+  "chunkTier": "80k",
+  "contextChars": 80000,
+  "orchestrator": true,
+  "genConcurrency": 2,
+  "genChunkSentences": 2000,
+  "genChunkChars": 80000,
+  "chapterMinutes": 5,
+  "genWorkerModel": "deepseek-v4.1-flash",
+  "genReviewModel": "deepseek-v4.1-flash",
+  "adsKinds": [
+    "sponsor",
+    "promo",
+    "selfpromo",
+    "intro",
+    "outro",
+    "ad"
+  ]
+}

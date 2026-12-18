@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>播放底栏排版方案</title>
+<style>
+  body{margin:0;padding:24px;background:#12161f;color:#e5e9f2;font:14px/1.5 system-ui,"Microsoft YaHei",sans-serif}
+  h1{font-size:20px;margin:0 0 4px}
+  .sub{color:#8c96ab;margin-bottom:20px}
+  h3{font-size:13px;margin:0 0 10px;color:#9aa5bb;font-weight:600}
+  .compare{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin-bottom:26px}
+  .mock{background:#191f2b;border:1px solid #2b3446;border-radius:14px;padding:14px}
+  .bar{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:10px;background:#0e131c;border-radius:12px;padding:10px 12px}
+  .grp{display:flex;gap:8px;align-items:flex-start;flex-wrap:wrap}
+  .grp.right{justify-content:flex-end}
+  .it{width:44px;text-align:center;color:#aab4c8;font-size:11px}
+  .ic{width:38px;height:38px;margin:0 auto 3px;border-radius:50%;background:#232c3d;border:1px solid #33405a;display:flex;align-items:center;justify-content:center;font-size:14px;color:#cfd8e8}
+  .ic.main{width:46px;height:46px;background:#ff7a3d;border-color:#ff9b6a;color:#fff;font-size:18px}
+  .options{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+  .option{background:#191f2b;border:1px solid #2b3446;border-radius:14px;padding:14px;cursor:pointer;transition:.15s}
+  .option:hover{border-color:#4c8dff}
+  .option.sel{border-color:#ff9b6a;box-shadow:0 0 0 2px rgba(255,155,106,.25)}
+  .option .tag{display:inline-block;margin-left:6px;padding:1px 7px;border-radius:9px;background:#2a3450;color:#9fc0ff;font-size:11px}
+  .option p{color:#8c96ab;font-size:12px;margin:8px 0 12px}
+  .picked{margin-top:18px;padding:10px 14px;border-radius:10px;background:#202a3c;color:#ffcaa7;min-height:24px}
+  @media(max-width:900px){.compare,.options{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+<h1>播放底栏排版方案</h1>
+<div class="sub">上方是当前与源站参考；下方三个候选。点一个卡片高亮，然后把 A / B / C 告诉我。</div>
+
+<div class="compare">
+  <div class="mock">
+    <h3>当前</h3>
+    <div class="bar">
+      <div class="grp">
+        <div class="it"><div class="ic">双</div>双</div>
+        <div class="it"><div class="ic">停</div>句停</div>
+        <div class="it"><div class="ic">1×</div>循环</div>
+        <div class="it"><div class="ic">A−</div>字号</div>
+        <div class="it"><div class="ic">词</div>屏词</div>
+      </div>
+      <div class="grp">
+        <div class="it"><div class="ic">⏮</div>上句</div>
+        <div class="it"><div class="ic main">▶</div>播放</div>
+        <div class="it"><div class="ic">⏭</div>下句</div>
+      </div>
+      <div class="grp right">
+        <div class="it"><div class="ic">译</div>模式</div>
+        <div class="it"><div class="ic">挖</div>挖空</div>
+        <div class="it"><div class="ic">写</div>听写</div>
+        <div class="it"><div class="ic">读</div>跟读</div>
+        <div class="it"><div class="ic">记</div>笔记</div>
+      </div>
+    </div>
+  </div>
+  <div class="mock">
+    <h3>源站参考</h3>
+    <div class="bar">
+      <div class="grp">
+        <div class="it"><div class="ic">句</div>逐句</div>
+        <div class="it"><div class="ic">↻</div>循环</div>
+        <div class="it"><div class="ic">词</div>查词</div>
+        <div class="it"><div class="ic">1.0x</div>倍速</div>
+        <div class="it"><div class="ic">♪</div>音频</div>
+        <div class="it"><div class="ic">静</div>静音</div>
+      </div>
+      <div class="grp">
+        <div class="it"><div class="ic">⏮</div>上句</div>
+        <div class="it"><div class="ic main">▶</div>播放</div>
+        <div class="it"><div class="ic">⏭</div>下句</div>
+      </div>
+      <div class="grp right">
+        <div class="it"><div class="ic">连</div>连播</div>
+        <div class="it"><div class="ic">词</div>词</div>
+        <div class="it"><div class="ic">A+</div>字号</div>
+        <div class="it"><div class="ic">↓</div>下载</div>
+        <div class="it"><div class="ic">背</div>背景</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="options">
+  <div class="option" data-choice="A" onclick="pick(this)">
+    <h3 style="color:#e5e9f2">A · 完全复刻源站 <span class="tag">推荐</span></h3>
+    <p>按钮集合与顺序都按源站：逐句、循环、查词、1.0x、音频、静音 ｜ 上句、播放、下句 ｜ 连播、词、字号、下载、背景。现有但源站没有的功能（挖空/听写/跟读/笔记/窗）移到「更多」或直接隐藏。</p>
+    <div class="bar">
+      <div class="grp">
+        <div class="it"><div class="ic">句</div>逐句</div><div class="it"><div class="ic">↻</div>循环</div><div class="it"><div class="ic">词</div>查词</div><div class="it"><div class="ic">1.0x</div>倍速</div><div class="it"><div class="ic">♪</div>音频</div><div class="it"><div class="ic">静</div>静音</div>
+      </div>
+      <div class="grp"><div class="it"><div class="ic">⏮</div>上句</div><div class="it"><div class="ic main">▶</div>播放</div><div class="it"><div class="ic">⏭</div>下句</div></div>
+      <div class="grp right"><div class="it"><div class="ic">连</div>连播</div><div class="it"><div class="ic">词</div>词</div><div class="it"><div class="ic">A+</div>字号</div><div class="it"><div class="ic">↓</div>下载</div><div class="it"><div class="ic">背</div>背景</div></div>
+    </div>
+  </div>
+  <div class="option" data-choice="B" onclick="pick(this)">
+    <h3 style="color:#e5e9f2">B · 只换视觉，不换功能</h3>
+    <p>保留现在所有按钮（双/句停/循环/倍速/字号/屏词/模式/挖空/写/读/记/窗），只改成源站的“图标在上、说明在下”样式和中央大橙色播放键。</p>
+    <div class="bar">
+      <div class="grp"><div class="it"><div class="ic">双</div>字幕</div><div class="it"><div class="ic">停</div>句停</div><div class="it"><div class="ic">↻</div>循环</div><div class="it"><div class="ic">1×</div>倍速</div><div class="it"><div class="ic">A−</div>字号</div><div class="it"><div class="ic">词</div>屏词</div></div>
+      <div class="grp"><div class="it"><div class="ic">⏮</div>上句</div><div class="it"><div class="ic main">▶</div>播放</div><div class="it"><div class="ic">⏭</div>下句</div></div>
+      <div class="grp right"><div class="it"><div class="ic">译</div>模式</div><div class="it"><div class="ic">挖</div>挖空</div><div class="it"><div class="ic">写</div>听写</div><div class="it"><div class="ic">读</div>跟读</div><div class="it"><div class="ic">记</div>笔记</div><div class="it"><div class="ic">窗</div>小窗</div></div>
+    </div>
+  </div>
+  <div class="option" data-choice="C" onclick="pick(this)">
+    <h3 style="color:#e5e9f2">C · 混合方案</h3>
+    <p>核心区按源站：逐句、循环、查词、倍速 ｜ 上句、播放、下句 ｜ 连播、词、字号。其余现有功能收进「更多」抽屉，保证都不丢。</p>
+    <div class="bar">
+      <div class="grp"><div class="it"><div class="ic">句</div>逐句</div><div class="it"><div class="ic">↻</div>循环</div><div class="it"><div class="ic">词</div>查词</div><div class="it"><div class="ic">1.0x</div>倍速</div></div>
+      <div class="grp"><div class="it"><div class="ic">⏮</div>上句</div><div class="it"><div class="ic main">▶</div>播放</div><div class="it"><div class="ic">⏭</div>下句</div></div>
+      <div class="grp right"><div class="it"><div class="ic">连</div>连播</div><div class="it"><div class="ic">词</div>词</div><div class="it"><div class="ic">A+</div>字号</div><div class="it"><div class="ic">…</div>更多</div></div>
+    </div>
+  </div>
+</div>
+
+<div class="picked" id="picked">还没选。</div>
+<script>
+function pick(el){
+  document.querySelectorAll('.option').forEach(function(o){o.classList.remove('sel')});
+  el.classList.add('sel');
+  document.getElementById('picked').textContent='已选：'+el.dataset.choice+' · '+el.querySelector('h3').childNodes[0].textContent.trim();
+}
+</script>
+</body>
+</html>

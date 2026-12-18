@@ -1,0 +1,71 @@
+/* ingest.css — 「添加课程」任务面板与弹层（无构建，跟随主题变量）。 */
+
+/* ---------- 教材库里的任务条 ---------- */
+.ingest-strip{margin:-10px 0 22px;padding:12px 14px;background:var(--panel);border:1px solid var(--line);border-radius:12px}
+.ingest-head{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin-bottom:9px}
+.ingest-head b{font-size:13.5px}
+.ingest-list{display:grid;gap:8px}
+.ingest-card{display:flex;gap:10px;align-items:flex-start;padding:10px 11px;background:var(--panel2);border:1px solid var(--line);border-radius:10px}
+.ingest-kind{flex:0 0 30px;width:30px;height:30px;border-radius:8px;display:flex;align-items:center;justify-content:center;font-size:12.5px;font-weight:600;color:#a9d3ff;background:rgba(78,161,255,.14);border:1px solid rgba(78,161,255,.3)}
+.ingest-main{flex:1;min-width:0}
+.ingest-line{display:flex;align-items:baseline;gap:8px;min-width:0}
+.ingest-line b{font-size:13.5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.ingest-state{margin-left:auto;flex:0 0 auto;font-size:11.5px;color:var(--tx2);white-space:nowrap}
+.status-running .ingest-state,.status-queued .ingest-state{color:var(--a2)}
+.status-done .ingest-state{color:var(--ok)}
+.status-failed .ingest-state{color:var(--warn)}
+.ingest-meta{font-size:11px;color:var(--tx3);margin:1px 0 6px;line-height:1.5}
+.ingest-bar{height:6px;background:var(--track-soft);border-radius:999px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--track)}
+.ingest-bar i{display:block;height:100%;width:0;border-radius:4px;background:linear-gradient(90deg,var(--a),var(--a2));transition:width .35s ease}
+.status-done .ingest-bar i{background:var(--ok)}
+.status-failed .ingest-bar i{background:var(--warn)}
+.ingest-detail{margin-top:5px;font-size:12px;line-height:1.55;color:var(--tx2);word-break:break-word}
+.ingest-detail.bad{color:var(--warn)}
+.ingest-warns{margin-top:4px;font-size:11.5px;color:var(--tx3)}
+.ingest-warns summary{cursor:pointer;color:var(--a2)}
+.ingest-warns ul{margin:4px 0 0 16px;color:var(--tx2);line-height:1.55}
+.ingest-acts{display:flex;flex-direction:column;gap:5px;flex:0 0 auto}
+.ingest-live{display:inline-flex;align-items:center;gap:5px;font-size:11px;color:var(--a2)}
+.ingest-live:before{content:'';width:6px;height:6px;border-radius:50%;background:var(--a2);animation:ingestPulse 1.4s ease-in-out infinite}
+@keyframes ingestPulse{0%,100%{opacity:.3}50%{opacity:1}}
+
+/* ---------- 弹层 ---------- */
+.ingest-panel{font-size:13.5px}
+.ingest-caps{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin:10px 0 4px}
+.ingest-cap{font-size:11.5px;padding:2px 9px;border-radius:20px;border:1px solid var(--line);color:var(--tx2);background:var(--panel2);cursor:help}
+.ingest-cap.ok{color:var(--ok);border-color:rgba(62,207,142,.32);background:rgba(62,207,142,.08)}
+.ingest-cap.bad{color:var(--warn);border-color:rgba(255,122,89,.34);background:rgba(255,122,89,.08)}
+.ingest-note{font-size:12px;line-height:1.65;margin-top:6px;color:var(--tx2)}
+.ingest-note.bad{color:var(--warn)}
+.ingest-note.warn{color:var(--a2)}
+.ingest-tabs{margin-top:12px;padding-left:0;padding-right:0}
+.ingest-pane{padding-top:12px}
+.ingest-label{display:block;font-size:12.5px;color:var(--tx2);margin-bottom:5px}
+.ingest-row{display:flex;gap:8px;margin-top:8px}
+.ingest-row .input{flex:1;min-width:0}
+.ingest-check{display:flex;align-items:center;gap:8px;margin-top:12px;font-size:13px;color:var(--tx)}
+.ingest-check input{accent-color:var(--a);width:15px;height:15px}
+.ingest-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-top:14px}
+.ingest-error{font-size:12px;color:var(--warn);line-height:1.5}
+/* 上传框与进度条一律跟随主题变量：旧的 #0c1117 / #0a0e13 在浅色主题下是深底深字，
+   对比度只有约 1.4:1，看起来像一块坏掉的区域。 */
+.ingest-drop{display:flex;flex-direction:column;gap:4px;padding:18px 14px;text-align:center;border:1px dashed var(--track);border-radius:10px;cursor:pointer;background:var(--panel2)}
+.ingest-drop:hover,.ingest-drop:focus,.ingest-drop.over{border-color:var(--a);background:color-mix(in srgb, var(--a) 12%, var(--panel2));outline:none}
+.ingest-drop b{font-size:13.5px}
+.ingest-drop span{font-size:11.5px;color:var(--tx2)}
+.ingest-file-meta{margin-top:6px;min-height:16px}
+.ingest-pick-sub{margin:0;cursor:pointer;display:inline-flex;align-items:center}
+.ingest-uploadbar{height:8px;margin-top:12px;background:var(--track-soft);border-radius:999px;overflow:hidden;box-shadow:inset 0 0 0 1px var(--track)}
+.ingest-uploadbar i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--a),var(--ok));transition:width .2s}
+.ingest-h4{margin:20px 0 8px;padding-top:14px;border-top:1px solid var(--line);font-size:13px;color:var(--tx2)}
+.ingest-modal-jobs .ingest-list{max-height:38vh;overflow-y:auto;padding-right:2px}
+.ingest-modal-jobs .ingest-warns ul{max-height:120px;overflow-y:auto}
+
+@media(max-width:640px){
+  .ingest-strip{margin-top:-6px;padding:10px 11px}
+  .ingest-card{flex-wrap:wrap}
+  .ingest-acts{flex-direction:row;width:100%;justify-content:flex-end}
+  .ingest-row{flex-direction:column}
+  .ingest-head{gap:7px}
+  .ingest-modal-jobs .ingest-list{max-height:42vh}
+}

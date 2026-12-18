@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<lint>
+    <!-- Media3 1.4.x 的公开 API 大量标注 @UnstableApi，但它并非 @RequiresOptIn，
+         Kotlin 编译器不检查；该 lint 检查会向所有 Composable 调用方误报，故单独关闭。 -->
+    <issue id="UnsafeOptInUsageError" severity="ignore" />
+</lint>
